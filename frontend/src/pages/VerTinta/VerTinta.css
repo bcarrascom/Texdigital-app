@@ -1,0 +1,11 @@
+/* Lo propio de la pantalla de una tinta (lo común con las de rollo y material
+   está en pages/Inventario/Ficha.css). */
+
+.pag-ver-tinta {
+  .dlg-tinta { width: min(92vw, 34rem); max-width: min(92vw, 34rem); }
+
+  /* Usado / Queda, lado a lado: dos formas de escribir el mismo consumo. */
+  .ajustar__par { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-3); }
+  @media (max-width: 30rem) { .ajustar__par { grid-template-columns: 1fr; } }
+  .campo[data-invalido] .campo__ayuda { color: var(--c-error); }
+}

@@ -22,6 +22,9 @@ el momento (actualizar_reportes), y recotizar una OP —que devuelve su
 consumo al stock— recalcula los reportes desde el mes en que se aprobó,
 aunque estén cerrados (recalcular_desde).
 
+Las tintas (2026-12-01) van en su propia sección, valorizadas a costo y no a
+precio de venta: ver _reporte_tintas y core/repositorio_tintas.py.
+
 Todo sale de los historiales de rollos y materiales, que guardan la
 cantidad de antes y después de cada movimiento: con eso se puede saber
 cuánto había cualquier día, sin haber guardado nunca una foto del stock.
@@ -70,6 +73,7 @@ from pathlib import Path
 from core.rutas import DATOS, _detectar_dropbox
 from core import repositorio_inventario as _repo_inv
 from core import repositorio_materiales as _repo_mat
+from core import repositorio_tintas as _repo_tin
 from core.lista_precios import VARIANTES_COBRO, sumar_variantes, variantes
 
 # La forma de "valores_vendidos" que va en "valor_vendido" (ver docstring).
@@ -284,6 +288,28 @@ def _reporte_materiales(inicio: date, fin: date, iva_pct: float) -> list[dict]:
     return filas
 
 
+_VALORES_TINTA = ("valor_inicial", "valor_ingresado", "valor_usado", "valor_restante")
+
+
+def _reporte_tintas(inicio: date, fin: date) -> list[dict]:
+    """Una fila por tinta (pedido de Bruno, 2026-12-01). A diferencia de
+    textiles y materiales, se valorizan a COSTO (ver core.repositorio_tintas):
+    lo que se compró, lo usado y lo restante, al costo promedio de cada
+    momento. No tienen "valor vendido": la tinta no se vende por separado.
+    Siempre valor_inicial + valor_ingresado − valor_usado = valor_restante."""
+    filas = []
+    for t in _repo_tin.listar_tintas():
+        r = _repo_tin.resumen_periodo(t, inicio, fin)
+        if not any(r[c] for c in CANTIDADES):
+            continue
+        filas.append({
+            "nombre": t.get("nombre", ""), "unidad": _repo_tin.UNIDADES.get(t.get("unidad"), "L"),
+            **{c: round(r[c], 3) for c in CANTIDADES},
+            **{v: round(r[v], 2) for v in _VALORES_TINTA},
+        })
+    return filas
+
+
 def _redondear(fila: dict) -> dict:
     for clave in CANTIDADES:
         fila[clave] = round(fila[clave], 3)
@@ -310,6 +336,7 @@ def generar_reporte(anio: int, mes: int, hoy: date | None = None) -> dict:
     iva_pct = float(reglas()["iva"])   # solo para los consumos sin "cobrado"
     textiles = _reporte_textiles(inicio, fin, iva_pct)
     materiales = _reporte_materiales(inicio, fin, iva_pct)
+    tintas = _reporte_tintas(inicio, fin)
     tot_textiles, tot_materiales = _totales(textiles), _totales(materiales)
     return {
         "anio":     anio,
@@ -325,9 +352,13 @@ def generar_reporte(anio: int, mes: int, hoy: date | None = None) -> dict:
                 **{clave: round(sum(f[clave] for f in textiles), 3) for clave in CANTIDADES},
             },
             "materiales": tot_materiales,
+            # A costo, aparte: no se suman a los valores de arriba, que son a
+            # precio de venta (ver _reporte_tintas).
+            "tintas": {v: round(sum(f[v] for f in tintas), 2) for v in _VALORES_TINTA},
         },
         "textiles":   textiles,
         "materiales": materiales,
+        "tintas":     tintas,
     }
 
 
@@ -362,6 +393,8 @@ def _primer_mes_con_datos() -> tuple[int, int] | None:
         fechas += [_fecha(r.get("fecha"))] + [_fecha(e.get("fecha")) for e in r.get("usos", [])]
     for m in _repo_mat.listar_materiales():
         fechas += [_fecha(e.get("fecha")) for e in _repo_mat.historial_completo(m)]
+    for t in _repo_tin.listar_tintas():
+        fechas += [_fecha(e.get("fecha")) for e in t.get("movimientos", [])]
     fechas = [f for f in fechas if f]
     if not fechas:
         return None

@@ -14,6 +14,7 @@ Cliente de gestionar-direcciones.html.
 from core import catalogo, repositorio
 from core import repositorio_inventario as _repo
 from core import repositorio_materiales as _repo_mat
+from core import repositorio_tintas as _repo_tin
 from core import reportes_inventario as _reportes
 
 
@@ -205,6 +206,81 @@ class ApiInventario:
 
     def eliminar_material(self, id_: str) -> bool:
         return _repo_mat.eliminar_material(id_)
+
+    # ── Tintas (2026-12-01, ver core/repositorio_tintas.py) ──────────────
+    # Lo normal es registrar a comienzos de mes lo que se gastó el anterior,
+    # cuando ese reporte ya puede estar cerrado: cada movimiento recalcula los
+    # reportes desde su mes (cerrados incluidos, ver
+    # core.reportes_inventario.recalcular_desde).
+
+    def listar_tintas(self) -> list[dict]:
+        return [_repo_tin.con_estado(t) for t in _repo_tin.listar_tintas()]
+
+    def obtener_tinta(self, id_: str) -> dict | None:
+        return _repo_tin.con_estado(_repo_tin.obtener_tinta(id_))
+
+    def crear_tinta(self, nombre: str, unidad: str = "litro", proveedor: str = "",
+                    cantidad=None, costo_total=None, fecha=None) -> dict:
+        """La tinta nueva, o {"error": mensaje}. Con `cantidad`, su primera
+        compra (el stock con que entra), que necesita su costo."""
+        try:
+            if cantidad not in (None, "", 0):
+                _repo_tin.cantidad_positiva(cantidad)
+                if costo_total in (None, ""):
+                    raise ValueError("Falta el costo del stock inicial.")
+            t = _repo_tin.crear_tinta(nombre, unidad, proveedor)
+        except ValueError as e:
+            return {"error": str(e)}
+        if cantidad not in (None, "", 0):
+            res = self.registrar_compra_tinta(t["id"], cantidad, costo_total, fecha, proveedor, "Stock inicial")
+            if isinstance(res, dict) and res.get("error"):
+                _repo_tin.eliminar_tinta(t["id"])
+                return res
+        return self.obtener_tinta(t["id"])
+
+    def editar_tinta(self, id_: str, nombre: str, unidad: str, proveedor: str = "") -> dict | None:
+        try:
+            return _repo_tin.con_estado(_repo_tin.editar_tinta(id_, nombre, unidad, proveedor))
+        except ValueError as e:
+            return {"error": str(e)}
+
+    def _tras_movimiento(self, fecha) -> None:
+        try:
+            _reportes.recalcular_desde([_repo_tin.fecha_dma(fecha)])
+        except ValueError:
+            pass
+
+    def registrar_compra_tinta(self, id_: str, cantidad, costo_total=None, fecha=None,
+                               proveedor: str = "", descripcion: str = "") -> dict | None:
+        try:
+            t = _repo_tin.registrar_compra(id_, cantidad, costo_total, fecha, proveedor, descripcion)
+        except ValueError as e:
+            return {"error": str(e)}
+        if t is not None and (proveedor or "").strip():
+            repositorio.guardar_proveedor(proveedor.strip())
+        self._tras_movimiento(fecha)
+        return _repo_tin.con_estado(t)
+
+    def registrar_consumo_tinta(self, id_: str, cantidad, fecha=None, descripcion: str = "") -> dict | None:
+        try:
+            t = _repo_tin.registrar_consumo(id_, cantidad, fecha, descripcion)
+        except ValueError as e:
+            return {"error": str(e)}
+        self._tras_movimiento(fecha)
+        return _repo_tin.con_estado(t)
+
+    def eliminar_movimiento_tinta(self, id_: str, id_movimiento: str) -> dict | None:
+        fecha = _repo_tin.fecha_de_movimiento(id_, id_movimiento)
+        try:
+            t = _repo_tin.eliminar_movimiento(id_, id_movimiento)
+        except ValueError as e:
+            return {"error": str(e)}
+        if t is not None and fecha:
+            self._tras_movimiento(fecha)
+        return _repo_tin.con_estado(t)
+
+    def eliminar_tinta(self, id_: str) -> bool:
+        return _repo_tin.eliminar_tinta(id_)
 
     # ── Reportes mensuales ────────────────────────────────────────────────
 

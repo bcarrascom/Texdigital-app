@@ -51,8 +51,8 @@
   /* La fila entera lleva al rollo/material: hover celeste, no el verde de
      Inventario, para que se lea como "esto navega" — el verde ya significa
      "activo" en el resto del módulo. */
-  .tabla-rollos tbody tr, .tabla-materiales tbody tr { cursor: pointer; }
-  .tabla-rollos tbody tr:hover, .tabla-materiales tbody tr:hover {
+  .tabla-rollos tbody tr, .tabla-materiales tbody tr, .tabla-tintas tbody tr { cursor: pointer; }
+  .tabla-rollos tbody tr:hover, .tabla-materiales tbody tr:hover, .tabla-tintas tbody tr:hover {
     background: color-mix(in srgb, var(--c-foco) 14%, var(--c-superficie));
   }
 
@@ -104,11 +104,11 @@
 
   /* Encabezados ordenables de la tabla de materiales: un solo activo a la vez,
      con la flecha que aparece y gira 180° para el descendente. */
-  .tabla-materiales th[role="button"] {
+  .tabla-materiales th[role="button"], .tabla-tintas th[role="button"] {
     cursor: pointer; user-select: none;
     transition: color var(--m-rapida) var(--ease-salida);
   }
-  .tabla-materiales th[role="button"]:hover { color: var(--c-tema-fuerte); }
+  .tabla-materiales th[role="button"]:hover, .tabla-tintas th[role="button"]:hover { color: var(--c-tema-fuerte); }
   .th-orden__flecha {
     width: .7em; height: .7em; margin-left: .3em; vertical-align: middle;
     opacity: 0;
@@ -121,6 +121,11 @@
 
   /* ── Formularios de alta ────────────────────────────────────────────────── */
   .dlg-inventario__campos { display: grid; gap: var(--e-3); margin-top: var(--e-4); }
+  /* Un subtítulo dentro del formulario ("Stock inicial" de una tinta nueva). */
+  .dlg-inventario__sub {
+    margin-top: var(--e-2); font-size: var(--t-xs); font-weight: var(--peso-fuerte);
+    letter-spacing: .06em; text-transform: uppercase; color: var(--c-texto-tenue);
+  }
   .fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--e-3); }
   /* Proveedor al doble de ancho que el precio de compra; el valor de abajo a
      la mitad, así el espacio total entre las dos filas queda parejo. */
