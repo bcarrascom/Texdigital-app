@@ -29,6 +29,7 @@ catalogo.refrescar()
 from core import repositorio as repo
 from core import repositorio_inventario as repo_inv
 from core import repositorio_materiales as repo_mat
+from core import repositorio_tintas as repo_tin
 from core.repositorio_cotizaciones import siguiente_numero
 from ui.api_configuracion import ApiConfiguracion
 from ui.api_cotizacion import ApiCotizacion
@@ -42,6 +43,7 @@ TERMINACION = "Terminación de prueba"  # un., $2.000
 MAT_UNIDAD = "Material de prueba por unidad"  # 2 por cada Producto de prueba, $1.000 c/u
 MAT_METRO = "Material de prueba por metro"    # el alto de cada pieza con Estructura de prueba, $500 el metro
 CLIENTE, CONTACTO = "Cliente de prueba", "Contacto de prueba"
+TINTA = "Tinta de prueba"              # litros; 100 L a $10.000, 12 usados en nov., 50 L a $12.000 en dic.
 
 conf, inv = ApiConfiguracion(), ApiInventario()
 
@@ -88,6 +90,16 @@ if MAT_METRO not in existentes:
                               tipo_consumo="metro_lineal_directo", consumo_parametros={},
                               productos_asociados=[], estructuras_asociadas=[ESTRUCTURA])
     print("  material:", m["nombre"], m.get("cantidad"))
+
+# La tinta (2026-12-01): con movimientos en dos meses, para ver el costo
+# promedio y el reporte del mes anterior (que ya puede estar cerrado).
+if not any(t["nombre"] == TINTA for t in repo_tin.listar_tintas()):
+    t = inv.crear_tinta(TINTA, "litro", "", 100, 1_000_000, "2026-11-01")       # 100 L a $10.000
+    paso("tinta", t.get("error") or f"{t['nombre']} {t['cantidad']} L")
+    paso("consumo de noviembre", inv.registrar_consumo_tinta(t["id"], 12, "2026-11-30", "Consumo de noviembre").get("cantidad"))
+    paso("compra de diciembre", inv.registrar_compra_tinta(t["id"], 50, 600_000, "2026-12-01").get("costo_unitario"))  # 50 L a $12.000
+else:
+    print("  tinta ya existe")
 
 
 # ── Cotizaciones ───────────────────────────────────────────────────────────

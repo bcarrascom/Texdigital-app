@@ -666,6 +666,32 @@ class ApiApp:
     def eliminar_material(self, id_) -> None:
         self._inventario.eliminar_material(id_)
 
+    # ── Inventario: tintas (ver ApiInventario) ───────────────────────────────
+
+    def listar_tintas(self) -> list[dict]:
+        return self._inventario.listar_tintas()
+
+    def obtener_tinta(self, id_) -> dict | None:
+        return self._inventario.obtener_tinta(id_)
+
+    def crear_tinta(self, nombre, unidad="litro", proveedor="", cantidad=None, costo_total=None, fecha=None) -> dict:
+        return self._inventario.crear_tinta(nombre, unidad, proveedor, cantidad, costo_total, fecha)
+
+    def editar_tinta(self, id_, nombre, unidad, proveedor="") -> dict | None:
+        return self._inventario.editar_tinta(id_, nombre, unidad, proveedor)
+
+    def registrar_compra_tinta(self, id_, cantidad, costo_total=None, fecha=None, proveedor="", descripcion="") -> dict | None:
+        return self._inventario.registrar_compra_tinta(id_, cantidad, costo_total, fecha, proveedor, descripcion)
+
+    def registrar_consumo_tinta(self, id_, cantidad, fecha=None, descripcion="") -> dict | None:
+        return self._inventario.registrar_consumo_tinta(id_, cantidad, fecha, descripcion)
+
+    def eliminar_movimiento_tinta(self, id_, id_movimiento) -> dict | None:
+        return self._inventario.eliminar_movimiento_tinta(id_, id_movimiento)
+
+    def eliminar_tinta(self, id_) -> bool:
+        return self._inventario.eliminar_tinta(id_)
+
     # ── Inventario: reportes mensuales ───────────────────────────────────────
 
     def abrir_reportes_inventario(self) -> list[dict]:

@@ -201,6 +201,23 @@ def calcular_ml(d: dict, ancho_tela: float | None) -> tuple[float | None, float 
     return ratio, ml
 
 
+def ml_tela_backlight(d: dict, ancho_tela: float | None) -> float:
+    """Metros lineales de tela que gasta un backlight: lo de calcular_ml,
+    con la pieza puesta como menos tela gasta entre las dos formas que caben
+    a lo ancho del rollo (un backlight se puede girar: lo que se exige es
+    que su lado corto quepa, ver ui.api_cotizacion._error_medida). Si
+    ninguna cabe, con el lado corto a lo ancho. 0 sin tela o sin su ancho.
+    Para cobrar las terminaciones por ML de un backlight (2026-12-02)."""
+    ancho, alto = d.get("ancho", 0.0) or 0.0, d.get("alto", 0.0) or 0.0
+    if not ancho_tela or ancho <= 0 or alto <= 0:
+        return 0.0
+    cantidad = d.get("cantidad", 0) or 0
+    formas = [(a, b) for a, b in ((ancho, alto), (alto, ancho)) if a <= ancho_tela + 1e-9]
+    if not formas:
+        formas = [(min(ancho, alto), max(ancho, alto))]
+    return min(calcular_ml({"ancho": a, "alto": b, "cantidad": cantidad}, ancho_tela)[1] for a, b in formas)
+
+
 def cantidad_efectiva(d: dict) -> float:
     """Cantidad × 2 si Tiro y retiro (imprimir ambas caras duplica cuánta
     terminación/estructura-unitaria se aplica), si no la Cantidad tal cual."""
@@ -379,18 +396,25 @@ def costo_producto(
         costo_materiales += ((cobro_bl or {}).get("estructuras") or {}).get(perfil, 0.0)
 
         # Terminaciones (pedido de Bruno, 2026-11-26): un backlight también
-        # puede llevarlas. Solo las que se cobran por unidad (× Cantidad) y los
-        # montos escritos a mano: un backlight se cobra por M², no tiene ML
-        # impresos con que multiplicar una terminación por ML — el cotizador no
-        # deja agregarlas (ver cat.terminaciones_unit), y si una llega igual
-        # (p. ej. se cambió a "por ML" en Configuración), no cobra.
+        # puede llevarlas. Las por unidad, × Cantidad; un monto escrito a mano,
+        # tal cual; y las por ML (decisión de Bruno, 2026-12-02), × los metros
+        # lineales de tela que gasta (ver ml_tela_backlight), igual que en un
+        # producto estándar. Sin tela no hay ML: el cotizador solo deja
+        # agregar las por unidad, como en un estándar sin textil.
         detalle_terminaciones = {}
+        ml_tela = None
         for t in d.get("terminaciones") or []:
             valor_manual = parsear_valor_manual(t)
             if valor_manual is not None:
                 detalle_terminaciones[t] = valor_manual
             elif modelo == "legado":
-                detalle_terminaciones[t] = (terminaciones_legado_valores.get(t) or {}).get("valorUNIT", 0.0) * cantidad
+                valores_t = terminaciones_legado_valores.get(t) or {}
+                if "valorML" in valores_t:
+                    if ml_tela is None:
+                        ml_tela = ml_tela_backlight(d, textiles_anchos.get(d.get("tela", "")))
+                    detalle_terminaciones[t] = valores_t["valorML"] * ml_tela
+                else:
+                    detalle_terminaciones[t] = valores_t.get("valorUNIT", 0.0) * cantidad
             else:
                 detalle_terminaciones[t] = terminaciones_valores.get(t, 0.0) * cantidad
         costo_terminaciones = sum(detalle_terminaciones.values())

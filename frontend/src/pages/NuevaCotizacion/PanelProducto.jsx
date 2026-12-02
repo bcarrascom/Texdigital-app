@@ -199,8 +199,8 @@ const PanelProducto = forwardRef(function PanelProducto(
             </div>
 
             {/* Estructuras y terminaciones lado a lado; un backlight lleva solo
-                terminaciones, y solo las que se cobran por unidad: se cobra por
-                M², no tiene ML con que multiplicar una por ML. */}
+                terminaciones. Las por ML se cobran por los metros de tela que
+                gasta: sin tela, solo las por unidad (como un estándar sin textil). */}
             {!bl ? (
               <div className="grupo fila-listas">
                 <ListaAditiva titulo="Estructuras" lista="lista-estructuras" items={p.estructuras}
@@ -212,9 +212,9 @@ const PanelProducto = forwardRef(function PanelProducto(
               </div>
             ) : (
               <div className="grupo fila-listas">
-                <ListaAditiva titulo="Terminaciones" lista="lista-terminaciones-bl" items={p.terminaciones || []}
+                <ListaAditiva titulo="Terminaciones" lista="lista-terminaciones" items={p.terminaciones || []}
                               montos={c.detalle_terminaciones} permitidasSinTextil={cat.terminaciones_unit}
-                              sinTextil avisoSoloUnidad="Un backlight solo admite terminaciones que se cobren por unidad."
+                              sinTextil={!p.tela} avisoSoloUnidad="Sin tela, este backlight solo admite terminaciones que se cobren por unidad."
                               onCambiar={(v) => onCambiar({ terminaciones: v })} />
               </div>
             )}

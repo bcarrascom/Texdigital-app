@@ -7,9 +7,12 @@ import { useAvisos } from "@/context/AvisosContext";
 import SwitchIconos from "@/components/SwitchIconos/SwitchIconos";
 import IconoTextiles from "@/assets/svg/spiral.svg?react";
 import IconoMateriales from "@/assets/svg/boxes.svg?react";
+import IconoTintas from "@/assets/svg/droplet.svg?react";
 import { DialogoTextil } from "@/pages/Configuracion/DialogosCatalogo";
+import { DialogoTintaNueva } from "@/pages/VerTinta/DialogosTinta";
 import TablaRollos from "./TablaRollos";
 import TablaMateriales from "./TablaMateriales";
+import TablaTintas from "./TablaTintas";
 import { DialogoMaterial, DialogoRollo } from "./DialogosInventario";
 import { entrarAlModulo, seguirClave } from "./memoria";
 import "./Inventario.css";
@@ -25,6 +28,7 @@ import "./Inventario.css";
    La URL manda (para que "Volver" desde un rollo/material reaparezca en la
    misma tabla):
      ?vista=materiales      la tabla de materiales en vez de la de rollos
+     ?vista=tintas          la de tintas (2026-12-01, ver pages/VerTinta)
      ?buscar=<textil>       la búsqueda de rollos ya escrita (aviso de stock)
      ?nuevo_textil=<textil> abre "Rollo nuevo" con ese textil ya elegido (los
                             atajos "+ Nuevo rollo" de los avisos de materiales) */
@@ -32,18 +36,24 @@ import "./Inventario.css";
 const VISTAS = [
   { valor: "textiles", Icono: IconoTextiles, titulo: "Rollos de tela" },
   { valor: "materiales", Icono: IconoMateriales, titulo: "Materiales" },
+  { valor: "tintas", Icono: IconoTintas, titulo: "Tintas" },
 ];
+const BAJADAS = {
+  textiles: "Rollos de tela — stock disponible.",
+  materiales: "Materiales — stock disponible.",
+  tintas: "Tintas — stock disponible.",
+};
 const FUNDIDO = { duration: 0.18 };   // --m-rapida, como el resto de los repintados de contenido
 // Sin datos todavía: listas vacías estables (un [] nuevo por render rompería el memo de las tablas).
-const VACIO = { rollos: [], materiales: [], textiles: [], proveedores: [], nombres: [] };
+const VACIO = { rollos: [], materiales: [], tintas: [], textiles: [], proveedores: [], nombres: [] };
 
-/* Todo lo que necesitan las dos tablas y sus formularios, de una vez. */
+/* Todo lo que necesitan las tres tablas y sus formularios, de una vez. */
 export async function cargarInventario() {
-  const [rollos, materiales, textiles, proveedores, nombres] = await Promise.all([
-    api.listar_rollos(), api.listar_materiales(), api.cargar_textiles_inventario(),
+  const [rollos, materiales, tintas, textiles, proveedores, nombres] = await Promise.all([
+    api.listar_rollos(), api.listar_materiales(), api.listar_tintas(), api.cargar_textiles_inventario(),
     api.cargar_proveedores(), api.cargar_nombres_materiales(),
   ]);
-  return { rollos: rollos || [], materiales: materiales || [], textiles: textiles || [],
+  return { rollos: rollos || [], materiales: materiales || [], tintas: tintas || [], textiles: textiles || [],
            proveedores: proveedores || [], nombres: nombres || [] };
 }
 
@@ -52,7 +62,7 @@ export default function Inventario({ datos, recargar }) {
   const aviso = useAvisos();
   const { pathname, search, key } = useLocation();
   const [params, setParams] = useSearchParams();
-  const vista = params.get("vista") === "materiales" ? "materiales" : "textiles";
+  const vista = ["materiales", "tintas"].includes(params.get("vista")) ? params.get("vista") : "textiles";
   const d = datos || VACIO;
 
   // El scroll y lo elegido en cada tabla, si se vuelve de un rollo o material
@@ -62,7 +72,8 @@ export default function Inventario({ datos, recargar }) {
 
   const masRollo = useRef(null);
   const masMaterial = useRef(null);
-  const [dialogo, setDialogo] = useState(null);   // "rollo" | "material" | null
+  const masTinta = useRef(null);
+  const [dialogo, setDialogo] = useState(null);   // "rollo" | "material" | "tinta" | null
   const [textilInicial, setTextilInicial] = useState("");
   /* "Textil nuevo" del rollo: el diálogo de Configuración por encima del de
      "Rollo nuevo" (acá y no dentro de él: un Escape o un Enter adentro
@@ -84,7 +95,7 @@ export default function Inventario({ datos, recargar }) {
 
   const cambiarVista = (v) => setParams((p) => {
     const n = new URLSearchParams(p);
-    if (v === "materiales") n.set("vista", v); else n.delete("vista");
+    if (v === "textiles") n.delete("vista"); else n.set("vista", v);
     return n;
   }, { replace: true });
 
@@ -103,6 +114,8 @@ export default function Inventario({ datos, recargar }) {
   const abrirMaterial = useCallback((id) => navigate(rutas.verMaterial(id), { state: { desde } }), [navigate, desde]);
   const nuevoRollo = useCallback(() => { setTextilInicial(""); setTextilCreado(null); setDialogo("rollo"); }, []);
   const nuevoMaterial = useCallback(() => setDialogo("material"), []);
+  const abrirTinta = useCallback((id) => navigate(rutas.verTinta(id), { state: { desde } }), [navigate, desde]);
+  const nuevaTinta = useCallback(() => setDialogo("tinta"), []);
   const cambiarEstado = useCallback(async (id, activo) => {
     await api.cambiar_estado_rollo(id, activo);
     await recargarRef.current();
@@ -121,7 +134,7 @@ export default function Inventario({ datos, recargar }) {
                   onClick={() => navigate(rutas.configuracion("proveedores"), { state: { desde } })}>Proveedores</button>
         </div>
         <p className="modulo-cuerpo__bajada">
-          {vista === "materiales" ? "Materiales — stock disponible." : "Rollos de tela — stock disponible."}
+          {BAJADAS[vista]}
         </p>
       </div>
 
@@ -133,10 +146,12 @@ export default function Inventario({ datos, recargar }) {
                 rollos={d.rollos} buscarInicial={params.get("buscar") || ""}
                 botonNuevo={masRollo} onNuevo={nuevoRollo} onAbrir={abrirRollo} onCambiarEstado={cambiarEstado}
               />
-            ) : (
+            ) : vista === "materiales" ? (
               <TablaMateriales
                 materiales={d.materiales} botonNuevo={masMaterial} onNuevo={nuevoMaterial} onAbrir={abrirMaterial}
               />
+            ) : (
+              <TablaTintas tintas={d.tintas} botonNuevo={masTinta} onNuevo={nuevaTinta} onAbrir={abrirTinta} />
             )}
           </motion.div>
         </AnimatePresence>
@@ -157,6 +172,9 @@ export default function Inventario({ datos, recargar }) {
                      }} />
       <DialogoMaterial abierto={dialogo === "material"} origen={masMaterial} materiales={d.materiales} nombres={d.nombres}
                        onCerrar={cerrar} onGuardado={alGuardar} />
+      {/* Guardada, se abre: ahí se registran sus compras y consumos. */}
+      <DialogoTintaNueva abierto={dialogo === "tinta"} origen={masTinta} onCerrar={cerrar}
+                         onGuardado={(t) => { cerrar(); aviso("Tinta agregada.", "info"); abrirTinta(t.id); }} />
     </>
   );
 }

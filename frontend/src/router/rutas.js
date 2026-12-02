@@ -19,7 +19,7 @@ export const rutas = {
   desarrollo:           () => "/dev",                                // (temporal, ver IndiceDesarrollo)
 
   // Módulos (antes eran paneles dentro de menu.html)
-  inventario:           (params) => "/inventario" + consulta(params), // ?vista=materiales · ?buscar=textil · ?nuevo_textil=textil
+  inventario:           (params) => "/inventario" + consulta(params), // ?vista=materiales|tintas · ?buscar=textil · ?nuevo_textil=textil
   cotizaciones:         () => "/cotizaciones",
   ops:                  () => "/ops",
   despachos:            () => "/despachos",
@@ -35,6 +35,7 @@ export const rutas = {
   asignarDespacho:      (numero) => `/despachos/${numero}/asignar`,  // asignar-despacho
   verRollo:             (id) => `/inventario/rollos/${id}`,          // ver-rollo
   verMaterial:          (id) => `/inventario/materiales/${id}`,      // ver-material
+  verTinta:             (id) => `/inventario/tintas/${id}`,
   reportesInventario:   (params) => "/inventario/reportes" + consulta(params), // ?anio=2026&mes=9
 
   // Configuración (no es un módulo de producción: se entra por el engranaje del menú)

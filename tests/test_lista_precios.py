@@ -104,6 +104,28 @@ class TestCongelar(_Base):
         self.assertAlmostEqual(datos["Total"], 32000 * 1.19)
 
 
+class TestBacklightConTerminacionPorMl(_Base):
+    """Una terminación por ML en un backlight se cobra por los ML de tela
+    (2026-12-02): la lista congelada guarda el ancho de esa tela, y solo de
+    esa (con todas, cada cotización vieja con backlight avisaría un cambio)."""
+
+    def _backlight(self, terminaciones):
+        return mapear_producto({"tela": TEXTIL, "caja": "Sin caja", "ancho": 1.0, "alto": 2.0, "cantidad": 2,
+                                "tema": "", "obs": "", "terminaciones": terminaciones})
+
+    def test_con_terminacion_por_ml_guarda_el_ancho_y_la_cobra(self):
+        with mock.patch.dict(repo.TERMINACIONES_LEGADO_VALORES, {"Ribete": {"valorML": 900.0}}):
+            cot = {**_cotizacion(7002), "productos": [self._backlight(["Ribete"])]}
+            datos = self.guardar_con_lista(cot)
+        self.assertEqual(datos["ListaPrecios"]["anchos"], {TEXTIL: 1.5})
+        # 4 m² × 10.000 + 4 ML × 900 (1 pieza de 1 m a lo ancho, 2 × 2 m), + IVA.
+        self.assertAlmostEqual(self.total(datos), round(43600 * 1.19))
+
+    def test_sin_terminacion_por_ml_no_guarda_el_ancho(self):
+        cot = {**_cotizacion(7003), "productos": [self._backlight([TERMINACION])]}
+        self.assertEqual(self.guardar_con_lista(cot)["ListaPrecios"]["anchos"], {})
+
+
 class TestCambios(_Base):
 
     def test_sin_cambios_de_precio_no_avisa(self):

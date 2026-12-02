@@ -159,7 +159,66 @@ function Reporte({ mes, filtro, onFiltrar, forma, onForma }) {
       <Tabla titulo="Materiales" columna="Material" filas={r.materiales} total={t.materiales} forma={forma}
              soloMovimientos={soloMovimientos}
              sinValor={() => "Sin valor de venta"} />
+      {/* Un reporte de antes de las tintas no las trae. */}
+      {r.tintas?.length > 0 && <TablaTintas filas={r.tintas} total={t.tintas} soloMovimientos={soloMovimientos} />}
     </>
+  );
+}
+
+/* Las tintas (ver core/repositorio_tintas.py), a COSTO: lo que se compró, lo
+   usado y lo restante, al costo promedio de cada momento. No tienen valor
+   vendido (no se venden por separado) y no se suman a las cifras de arriba,
+   que son a precio de venta. Valor inicial + comprado − usado = restante. */
+const VALORES_TINTA = [
+  ["valor_inicial", "Valor inicial"],
+  ["valor_ingresado", "Comprado"],
+  ["valor_usado", "Usado"],
+  ["valor_restante", "Valor restante"],
+];
+
+function TablaTintas({ filas: todas, total, soloMovimientos }) {
+  const filas = soloMovimientos ? todas.filter(seMovio) : todas;
+  const filtrando = filas.length !== todas.length;
+  return (
+    <section className="reporte__seccion">
+      <h2 className="seccion-titulo">
+        Tintas <span className="reporte__conteo">· a costo</span>
+        {filtrando && <span className="reporte__conteo"> · {filas.length} de {todas.length}</span>}
+      </h2>
+      <div className="tabla-caja">
+        {!filas.length ? (
+          <p className="reportes__vacio">Ninguna tinta tuvo movimientos este mes.</p>
+        ) : (
+          <table className="tabla reporte__tabla">
+            <thead>
+              <tr>
+                <th>Tinta</th>
+                {CANTIDADES.map(([clave, texto]) => <th key={clave} className="num">{clave === "ingresado" ? "Comprado" : texto}</th>)}
+                {VALORES_TINTA.map(([clave, texto]) => <th key={clave} className="num">{texto}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((f) => (
+                <tr key={f.nombre}>
+                  <td>{f.nombre}</td>
+                  {CANTIDADES.map(([clave, , guionSiCero]) => (
+                    <td key={clave} className="num">
+                      {!f[clave] && guionSiCero ? <span className="sin-dato">—</span> : `${fmt.cantidad(f[clave])} ${f.unidad}`}
+                    </td>
+                  ))}
+                  {VALORES_TINTA.map(([clave]) => <td key={clave} className="num">{fmt.pesos(f[clave])}</td>)}
+                </tr>
+              ))}
+              <tr data-total="">
+                <td>{filtrando ? "Total, con las sin movimientos" : "Total"}</td>
+                {CANTIDADES.map(([clave]) => <td key={clave} className="num" />)}
+                {VALORES_TINTA.map(([clave]) => <td key={clave} className="num">{fmt.pesos(total?.[clave] ?? 0)}</td>)}
+              </tr>
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
   );
 }
 

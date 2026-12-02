@@ -27,8 +27,13 @@ import "./Ficha.css";
 
    Memorizado: abrir un diálogo de la página no vuelve a dibujar un historial
    de cientos de entradas — `vista` y `onDeshacer` tienen que ser estables
-   (useCallback) para que sirva. */
-export default memo(function Historial({ entradas = [], vista, onDeshacer, vacio }) {
+   (useCallback) para que sirva.
+
+   `deshacerTodas`: cada tarjeta trae el botón, no solo la más reciente. Es
+   para las tintas, que recalculan todo desde sus movimientos (ver
+   core/repositorio_tintas.py), así que borrar uno del medio no deja nada
+   inconsistente. */
+export default memo(function Historial({ entradas = [], vista, onDeshacer, vacio, deshacerTodas = false }) {
   const [reciente, setReciente] = useState(true);
   const idMasReciente = entradas.length ? entradas[entradas.length - 1].id : null;
   const lista = reciente ? entradas.slice().reverse() : entradas;
@@ -47,7 +52,8 @@ export default memo(function Historial({ entradas = [], vista, onDeshacer, vacio
         <div className="timeline">
           {lista.map((e) => {
             const v = vista(e);   // v.fijo: una entrada que no se deshace
-            return <Tarjeta key={e.id} {...v} onDeshacer={e.id === idMasReciente && onDeshacer && !v.fijo ? () => onDeshacer(e) : null} />;
+            const puede = (deshacerTodas || e.id === idMasReciente) && onDeshacer && !v.fijo;
+            return <Tarjeta key={e.id} {...v} onDeshacer={puede ? () => onDeshacer(e) : null} />;
           })}
         </div>
       ) : <p className="estado-vacio">{vacio}</p>}
