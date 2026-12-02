@@ -174,16 +174,33 @@ class TestPrecios(unittest.TestCase):
         self.assertEqual(costo["total"], 6000 + 3 * 1140 + 5000)
 
     def test_4d_backlight_terminaciones_del_modelo_legado(self):
-        # Modelo legado (el de la app): solo las por unidad cobran en un
-        # backlight; una por ML no tiene ML con que multiplicarse.
+        # Modelo legado (el de la app): por unidad × Cantidad; por ML (decisión
+        # de Bruno, 2026-12-02) × los ML de tela que gasta: Popelina Test mide
+        # 1,53 de ancho, cabe 1 pieza de 1 m a lo ancho, 2 piezas × 2 m = 4 ML.
         d = {"tela": "Popelina Test", "caja": "Sin caja",
              "alto": 2.0, "ancho": 1.0, "cantidad": 2,
              "terminaciones": ["Ojetillos", "Ribete"]}
         costo = costo_producto(d, **{**CATALOGOS, "modelo": "legado"},
                                terminaciones_legado_valores={"Ojetillos": {"valorUNIT": 14500},
                                                              "Ribete": {"valorML": 900}})
-        self.assertEqual(costo["detalle_terminaciones"], {"Ojetillos": 29000, "Ribete": 0.0})
-        self.assertEqual(costo["total"], 4000 + 29000)
+        self.assertEqual(costo["detalle_terminaciones"], {"Ojetillos": 29000, "Ribete": 900 * 4})
+        self.assertEqual(costo["total"], 4000 + 29000 + 3600)
+
+    def test_4e_ml_de_tela_de_un_backlight(self):
+        from core.precios import ml_tela_backlight
+        # Girada: 2 m no cabe a lo ancho (1,53), así que va el lado de 1 m.
+        self.assertEqual(ml_tela_backlight({"ancho": 2.0, "alto": 1.0, "cantidad": 2}, 1.53), 4)
+        # Las dos formas caben: la que gasta menos tela (0,7 a lo ancho: 2 por pasada).
+        self.assertAlmostEqual(ml_tela_backlight({"ancho": 0.7, "alto": 1.2, "cantidad": 4}, 1.53), 2.4)
+        # Sin tela (o sin su ancho), 0.
+        self.assertEqual(ml_tela_backlight({"ancho": 1.0, "alto": 1.0, "cantidad": 1}, None), 0)
+
+    def test_4f_backlight_sin_tela_no_cobra_la_terminacion_por_ml(self):
+        d = {"tela": "", "caja": "Sin caja", "alto": 2.0, "ancho": 1.0, "cantidad": 2,
+             "terminaciones": ["Ribete"]}
+        costo = costo_producto(d, **{**CATALOGOS, "modelo": "legado"},
+                               terminaciones_legado_valores={"Ribete": {"valorML": 900}})
+        self.assertEqual(costo["detalle_terminaciones"], {"Ribete": 0.0})
 
     def test_4b_backlight_con_caja_suma_costo_impresion_mas_caja(self):
         # Misma caja del ejemplo real (fila 5 de la cotización N° 7359):

@@ -121,11 +121,16 @@ def armar(internos: list[dict], vigentes: dict | None = None) -> dict:
     primero = {}
     for d, v in zip(internos, valores_textil):
         primero.setdefault(_nombre_textil(d), v)
+    # La tela de un backlight con una terminación por ML también necesita su
+    # ancho (ver core.precios.ml_tela_backlight, 2026-12-02). Solo esas: con
+    # todas, cada cotización vieja con backlight avisaría que cambió el ancho.
+    telas_con_ml = {d.get("tela") for d in internos if "tela" in d and any(
+        "valorML" in (terminaciones_cat.get(t) or {}) for t in d.get("terminaciones") or [])}
     return {
         "version":       VERSION,
         "textiles":      {n: primero.get(n) or 0.0 for n in sorted(textiles)},
         "valores_textil": valores_textil,
-        "anchos":        {n: TEXTILES_ANCHOS.get(n) for n in sorted(textiles) if textiles[n] == "ML"},
+        "anchos":        {n: TEXTILES_ANCHOS.get(n) for n in sorted(textiles) if textiles[n] == "ML" or n in telas_con_ml},
         "estructuras":   {n: dict(estructuras_cat[n]) for n in sorted(estructuras) if n in estructuras_cat},
         "terminaciones": {n: dict(terminaciones_cat[n]) for n in sorted(terminaciones) if n in terminaciones_cat},
         "cajas":         copy.deepcopy(cajas_cat) if con_caja else {},
