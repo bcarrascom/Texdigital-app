@@ -135,6 +135,7 @@ function FichaProducto({ p, i, mirando, pie, onMirar, onSoltar }) {
       </div>
       <span className="ficha-prod__tipo">
         <Etiqueta tipo={bl ? "neutra" : "tema"}>{bl ? "Backlight" : "Estándar"}</Etiqueta>
+        {p.externa && <Etiqueta tipo="aviso">Impresión externa</Etiqueta>}
       </span>
       <div className="ficha-prod__linea">
         <span>Medidas</span><b>{fmt.medida(fmt.aNumero(p.ancho))} × {fmt.medida(fmt.aNumero(p.alto))} m</b>

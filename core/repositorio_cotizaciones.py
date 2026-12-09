@@ -286,6 +286,10 @@ def mapear_producto(d: dict) -> dict:
     json_p = _mapear_producto(d)
     if d.get("descuento_manual"):
         json_p["DescuentoManual"] = dict(d["descuento_manual"])
+    # Impresión externa (2026-12-09, ver core.repositorio_inventario.
+    # imprime_afuera): solo si está, así un producto de siempre se guarda igual.
+    if d.get("impresion_externa"):
+        json_p["ImpresionExterna"] = True
     return json_p
 
 
@@ -346,6 +350,8 @@ def producto_desde_json(d: dict) -> dict:
     interno = _producto_desde_json(d)
     if d.get("DescuentoManual"):
         interno["descuento_manual"] = dict(d["DescuentoManual"])
+    if d.get("ImpresionExterna"):
+        interno["impresion_externa"] = True
     return interno
 
 

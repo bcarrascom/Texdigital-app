@@ -282,7 +282,21 @@ function Pizarra({ cat, estado: estadoInicial, extras: extrasIniciales, numeroEd
     });
   }
 
-  const nuevoProducto = (lista) => normalizar(productoVacio(lista.length ? lista[lista.length - 1].tipo : "estandar"), cat);
+  /* La impresión externa se propaga igual que el tipo (pedido de Bruno,
+     2026-12-09): así no hay que encenderla producto por producto. */
+  function cambiarExterna(i, externa) {
+    cambiarProductos((lista) => {
+      const nueva = lista.map((p, j) => (j === i ? { ...p, externa } : p));
+      for (let j = i + 1; j < nueva.length && esVacio(nueva[j], cat); j++) nueva[j] = { ...nueva[j], externa };
+      return nueva;
+    });
+  }
+
+  /* Uno nuevo sigue al último: su tipo y si se imprime afuera. */
+  const nuevoProducto = (lista) => {
+    const ultimo = lista[lista.length - 1];
+    return normalizar({ ...productoVacio(ultimo ? ultimo.tipo : "estandar"), externa: !!ultimo?.externa }, cat);
+  };
 
   function fijarProductos(lista) {
     cambiarProductos(() => lista);
@@ -497,6 +511,7 @@ function Pizarra({ cat, estado: estadoInicial, extras: extrasIniciales, numeroEd
                     p={p} i={i} total={productos.length} cat={cat}
                     onCambiar={(cambios) => cambiarProducto(i, cambios)}
                     onTipo={(tipo) => cambiarTipo(i, tipo)}
+                    onExterna={(v) => cambiarExterna(i, v)}
                     onDuplicar={() => duplicarProducto(i)}
                     onQuitar={() => pedirQuitar(i)}
                     onSiguiente={() => irA(i + 1 < productos.length ? i + 1 : "resumen")}

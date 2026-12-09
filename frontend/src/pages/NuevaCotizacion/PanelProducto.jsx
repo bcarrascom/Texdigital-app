@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useRef, useState } from "react";
 import { useAvisos } from "@/context/AvisosContext";
 import Segmento from "@/components/Segmento/Segmento";
+import Interruptor from "@/components/Interruptor/Interruptor";
 import * as fmt from "@/utils/formato";
 import { CAJA_TERMINADA, SIN_CAJA, esMonto } from "./producto";
 
@@ -52,7 +53,7 @@ function AvisoTextil({ aviso, textil, onNuevoRollo }) {
 const cm = (n) => String(n).replace(".", ",");
 
 const PanelProducto = forwardRef(function PanelProducto(
-  { p, i, total, cat, onCambiar, onTipo, onDuplicar, onQuitar, onSiguiente, onNuevoRollo }, ref,
+  { p, i, total, cat, onCambiar, onTipo, onExterna, onDuplicar, onQuitar, onSiguiente, onNuevoRollo }, ref,
 ) {
   const aviso = useAvisos();
   const bl = p.tipo === "backlight";
@@ -79,6 +80,10 @@ const PanelProducto = forwardRef(function PanelProducto(
         <header className="prod__cab">
           <span className="prod__num">Producto <b>{i + 1}</b> <small>de {total}</small></span>
           <Segmento opciones={TIPOS} valor={p.tipo} onCambiar={onTipo} etiqueta="Tipo de producto" />
+          <label className="prod__externa">
+            <Interruptor etiqueta="Impresión externa" valor={p.externa} onCambiar={onExterna} />
+            <span aria-hidden="true">Impresión externa</span>
+          </label>
           <span className="barra__sep" />
           <button className="cab-btn" type="button" onClick={onDuplicar}>Duplicar</button>
           <button className="cab-btn" type="button" onClick={onQuitar}>Eliminar</button>

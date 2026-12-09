@@ -58,6 +58,7 @@ def _producto_a_json_pantalla(p_interno: dict) -> dict:
         "terminaciones": list(p_interno.get("terminaciones", [])),
         "tela":          p_interno.get("tela", "") if es_bl else "",
         "caja":          _texto_caja(p_interno.get("caja", "")) if es_bl else "",
+        "externa":       bool(p_interno.get("impresion_externa")),
         "tema":          p_interno.get("tema", ""),
         "obs":           p_interno.get("obs", ""),
         "ancho":         p_interno.get("ancho", 0.0),

@@ -248,7 +248,9 @@ def valorizador(ajustes: dict | None = None):
     def detalle(d: dict) -> dict:
         nonlocal rollos
         nombre = _nombre_textil(d)
-        if nombre in por_rollo:
+        # Impreso afuera: no sale de ningún rollo propio, así que vale el fijo
+        # (ver core.repositorio_inventario.imprime_afuera).
+        if nombre in por_rollo and not d.get("impresion_externa"):
             if rollos is None:
                 rollos = listar_rollos()
             v, motivo, rollo = _por_rollo(d, rollos)

@@ -217,10 +217,15 @@ def _fila_producto(p: dict, interno: dict, terminaciones_caja: str = "CAJA TERMI
             if partes_extra else ""
         )
 
+    # Impresa afuera (ver core.repositorio_inventario.imprime_afuera): el
+    # taller tiene que verlo de un vistazo, para no imprimirla acá.
+    externa_html = '<div class="prod-externa">Impresión externa</div>' if p.get("ImpresionExterna") else ""
+
     fila = f"""      <tr>
         <td>
           <div class="prod-nombre">{nombre}</div>
           <div class="prod-detalle">{detalle}</div>
+          {externa_html}
           {extras_html}
         </td>
         <td>{medidas}</td>

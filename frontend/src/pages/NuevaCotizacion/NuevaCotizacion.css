@@ -247,6 +247,10 @@
   }
   .prod__num small { font-size: var(--t-sm); font-weight: var(--peso-normal); color: var(--c-texto-suave); }
   .prod__cab .barra__sep { flex: 1; }
+  .prod__externa {
+    display: inline-flex; align-items: center; gap: var(--e-2);
+    font-size: var(--t-sm); color: var(--c-texto-suave); cursor: pointer; user-select: none;
+  }
 
   .prod__cuerpo {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 22rem);
