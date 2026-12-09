@@ -91,6 +91,14 @@ class TestCrearYEditarRollo(_ConRutaTemporalYCatalogo):
         # El automático sigue al mayor.
         self.assertEqual(repo_inv.siguiente_id(), "0043")
 
+    def test_los_numeros_desde_el_9000_no_mueven_el_automatico(self):
+        # Los "NN" de la planilla de noviembre van desde el 9001 (Bruno, 2026-12-08).
+        repo_inv.crear_rollo("TelaTest", 100, id_="42")
+        repo_inv.crear_rollo("TelaTest", 100, id_="9001")
+        self.assertEqual(repo_inv.siguiente_id(), "0043")
+        # Y no se repiten: el 9001 ya está tomado.
+        self.assertIsNotNone(repo_inv.validar_id("9001")[1])
+
     def test_id_elegido_no_se_repite(self):
         repo_inv.crear_rollo("TelaTest", 100, id_="0007")
         self.assertEqual(repo_inv.validar_id("7"), (None, "Ya existe el rollo #0007."))

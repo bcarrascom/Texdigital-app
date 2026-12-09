@@ -20,6 +20,9 @@ export function productoVacio(tipo = "estandar") {
     // Descuento puesto a mano en el resumen ({tipo, valor}, ver
     // components/Descuentos): viaja con el producto.
     descuento_manual: null,
+    // Impresión externa: la tela se imprime afuera y no sale de ningún rollo
+    // (ver core.repositorio_inventario.imprime_afuera).
+    externa: false,
   };
 }
 
@@ -38,15 +41,15 @@ export function normalizar(p, cat) {
   return n;
 }
 
-/* "Sin tocar" = ningún campo se movió del default — el tipo no cuenta (es
-   justo lo que se le va a pisar) ni calc. Sirve para propagar el tipo
-   backlight/estándar a los productos que siguen: las cotizaciones mixtas
-   existen pero son la excepción. */
+/* "Sin tocar" = ningún campo se movió del default — el tipo y la impresión
+   externa no cuentan (es justo lo que se les va a pisar) ni calc. Sirve para
+   propagar el tipo backlight/estándar y la impresión externa a los productos
+   que siguen: las cotizaciones mixtas existen pero son la excepción. */
 export function esVacio(p, cat) {
   const limpio = normalizar(productoVacio(p.tipo), cat);
   return Object.keys(limpio).every((clave) =>
     // `?? null`: un borrador de antes no trae descuento_manual, y eso no es tocarlo.
-    clave === "tipo" || clave === "calc" || JSON.stringify(p[clave] ?? null) === JSON.stringify(limpio[clave] ?? null));
+    clave === "tipo" || clave === "externa" || clave === "calc" || JSON.stringify(p[clave] ?? null) === JSON.stringify(limpio[clave] ?? null));
 }
 
 /* Completo = su panel dejaría avanzar. El textil/tela NO es obligatorio por

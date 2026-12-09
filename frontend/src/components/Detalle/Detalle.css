@@ -136,7 +136,7 @@
   }
   .ficha-prod__etiquetas { display: flex; flex-wrap: wrap; gap: var(--e-1); min-width: 0; }
   .ficha-prod__etiquetas .etiqueta { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-  .ficha-prod__tipo { align-self: flex-start; }
+  .ficha-prod__tipo { align-self: flex-start; display: flex; flex-wrap: wrap; gap: var(--e-1); }
   .ficha-prod__pie {
     display: flex; align-items: baseline; gap: var(--e-2);
     margin-top: auto; padding-top: var(--e-2); border-top: 1px solid var(--c-borde);

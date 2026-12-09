@@ -19,6 +19,7 @@ import { TEXTIL_DESCONOCIDO, useTextilCreado } from "@/pages/Inventario/Dialogos
 import { DialogoTextil } from "@/pages/Configuracion/DialogosCatalogo";
 import { filasRollos, ORDEN_POR_DEFECTO } from "@/pages/Inventario/TablaRollos";
 import { recordado } from "@/pages/Inventario/memoria";
+import CostoCompra, { costoTotalInicial, costos } from "@/pages/Inventario/CostoCompra";
 import * as fmt from "@/utils/formato";
 import "@/pages/Inventario/Ficha.css";
 
@@ -292,8 +293,10 @@ function vistaUso(u, abrirOp) {
 function EditarRollo({ r, textiles, textilCreado, onTextilNuevo, onCerrar, onGuardado }) {
   const [f, setF] = useState({
     id: r.id, textil: r.nombre_textil || "", proveedor: r.proveedor || "",
-    compra: r.precio_compra ? fmt.clp(r.precio_compra) : "", valor: r.valor != null ? fmt.clp(r.valor) : "",
+    valor: r.valor != null ? fmt.clp(r.valor) : "",
   });
+  // El costo por metro es sobre los metros con que entró el rollo (costo_unitario_rollo).
+  const [costo, setCosto] = useState(costoTotalInicial(r.precio_compra));
   const [errores, setErrores] = useState({});
   const set = (clave, valor) => setF((x) => ({ ...x, [clave]: valor }));
   useTextilCreado(textilCreado, setF);
@@ -321,7 +324,7 @@ function EditarRollo({ r, textiles, textilCreado, onTextilNuevo, onCerrar, onGua
     if (Object.values(faltan).some(Boolean)) return;
     const proveedor = f.proveedor.trim();
     if (proveedor) await api.guardar_proveedor(proveedor);
-    const res = await api.editar_rollo(r.id, textil, fmt.leerClp(f.compra) || 0, fmt.leerClp(f.valor), proveedor, idNuevo);
+    const res = await api.editar_rollo(r.id, textil, costos(costo, r.metros_iniciales).total || 0, fmt.leerClp(f.valor), proveedor, idNuevo);
     if (res?.error) {
       setErrorId(res.error);
       setErrores((x) => ({ ...x, id: true }));
@@ -336,16 +339,11 @@ function EditarRollo({ r, textiles, textilCreado, onTextilNuevo, onCerrar, onGua
       <div className="dlg-ficha__campos">
         <CampoTextil id="dre-textil" textiles={textiles} valor={f.textil} onCambiar={(v) => set("textil", v)} onNuevo={onTextilNuevo}
                      invalido={errores.textil} error={f.textil.trim() ? TEXTIL_DESCONOCIDO : undefined} autofoco />
-        <div className="fila fila--proveedor">
-          <Campo id="dre-proveedor" etiqueta="Proveedor">
-            <input className="entrada" id="dre-proveedor" type="text" list="lista-proveedores" autoComplete="off" placeholder="Opcional"
-                   value={f.proveedor} onChange={(e) => set("proveedor", e.target.value)} />
-          </Campo>
-          <Campo id="dre-compra" etiqueta="Precio de compra">
-            <input className="entrada" id="dre-compra" type="text" inputMode="numeric" placeholder="Opcional"
-                   value={f.compra} onChange={(e) => set("compra", fmt.clp(e.target.value))} />
-          </Campo>
-        </div>
+        <Campo id="dre-proveedor" etiqueta="Proveedor">
+          <input className="entrada" id="dre-proveedor" type="text" list="lista-proveedores" autoComplete="off" placeholder="Opcional"
+                 value={f.proveedor} onChange={(e) => set("proveedor", e.target.value)} />
+        </Campo>
+        <CostoCompra prefijo="dre" costo={costo} onCambiar={setCosto} cantidad={r.metros_iniciales} unidad="metro" />
         <div className="fila">
           <Campo id="dre-id" etiqueta="Número" requerido invalido={errores.id || !!errorId} error={errorId || undefined}>
             <input className="entrada" id="dre-id" type="text" inputMode="numeric" autoComplete="off" placeholder={r.id}

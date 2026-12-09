@@ -203,10 +203,18 @@ def _ids_usados() -> set[int]:
     return usados
 
 
+#: Desde acá, los números son de rollos que no traían uno propio (los "NN" de
+#: la planilla de noviembre, cargados desde el 9001; Bruno, 2026-12-08): no
+#: cuentan para el siguiente automático, que sigue la numeración de siempre.
+ID_RESERVADO_DESDE = 9000
+
+
 def siguiente_id() -> str:
     """4 dígitos, con ceros a la izquierda, siguiente al mayor ID que haya
-    existido. Empieza en "0001"."""
-    return f"{max(_ids_usados(), default=0) + 1:04d}"
+    existido, sin contar los reservados (ver ID_RESERVADO_DESDE). Empieza en
+    "0001". A mano se puede elegir cualquiera libre (ver validar_id)."""
+    normales = [n for n in _ids_usados() if n < ID_RESERVADO_DESDE]
+    return f"{max(normales, default=0) + 1:04d}"
 
 
 def validar_id(texto) -> tuple[str | None, str | None]:
@@ -823,6 +831,26 @@ def _metros_lineales(producto_interno: dict, con_margen: bool = True) -> tuple[s
     return textil, metros
 
 
+def imprime_afuera(producto_interno: dict) -> bool:
+    """Si el producto se imprime fuera de la oficina (switch "Impresión
+    externa" del cotizador; pedido de Bruno, 2026-12-09). Se cobra igual,
+    con el valor fijo del textil (ver core.precios_textiles.valorizador),
+    pero su tela no sale de ningún rollo: no se pide stock, no se descuenta
+    y no aparece en los reportes. Los materiales que gasta (caja, perfiles,
+    luces) sí se descuentan: esos se arman en la oficina."""
+    return bool(producto_interno.get("impresion_externa"))
+
+
+def _metros_de_rollo(producto_interno: dict) -> tuple[str, float]:
+    """Lo de _metros_lineales, pero solo la tela que sale de un rollo
+    propio: un producto impreso afuera no gasta nada (ver imprime_afuera).
+    core.repositorio_materiales sigue usando _metros_lineales, porque los
+    materiales se gastan igual."""
+    if imprime_afuera(producto_interno):
+        return "", 0.0
+    return _metros_lineales(producto_interno)
+
+
 def metros_necesarios(productos_internos: list[dict]) -> dict[str, float]:
     """{textil: metros lineales totales que necesita esta lista de
     productos} — agrupa por textil, sumando todos los productos que lo
@@ -831,7 +859,7 @@ def metros_necesarios(productos_internos: list[dict]) -> dict[str, float]:
     2 productos del mismo textil suman 2 márgenes, uno por cada uno."""
     necesarios: dict[str, float] = {}
     for p in productos_internos:
-        textil, metros = _metros_lineales(p)
+        textil, metros = _metros_de_rollo(p)
         if textil and metros:
             necesarios[textil] = necesarios.get(textil, 0.0) + metros
     return necesarios
@@ -953,7 +981,7 @@ def _asignar_rollos_por_producto(productos_internos: list[dict], rollos: list[di
     copia = {r["id"]: dict(r) for r in rollos}
     resultado = []
     for producto in productos_internos:
-        textil, necesario = _metros_lineales(producto)
+        textil, necesario = _metros_de_rollo(producto)
         if not textil or necesario <= 0:
             resultado.append({"textil": textil, "necesario": necesario, "rollo": None})
             continue

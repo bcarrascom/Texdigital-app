@@ -3,6 +3,7 @@ import { api } from "@/services/api";
 import Segmento from "@/components/Segmento/Segmento";
 import Campo, { enterGuarda } from "@/components/Campo/Campo";
 import { unidadDe } from "@/pages/Inventario/TablaMateriales";
+import CostoCompra, { COSTO_VACIO, costos } from "@/pages/Inventario/CostoCompra";
 import IconoUnidad from "@/assets/svg/box.svg?react";
 import IconoMetro from "@/assets/svg/ruler.svg?react";
 import IconoChevron from "@/assets/svg/chevron-down.svg?react";
@@ -309,7 +310,8 @@ function ListaAsociada({ id, etiqueta, lista, placeholder, items, onCambiar, ayu
    puede cambiar, para cargar una compra de unos días atrás. Un solo botón:
    afuera o Escape cancela. */
 export function Restock({ m, onGuardado }) {
-  const [f, setF] = useState({ cantidad: "", fecha: hoyIso(), proveedor: m.proveedor || "", gasto: "" });
+  const [f, setF] = useState({ cantidad: "", fecha: hoyIso(), proveedor: m.proveedor || "" });
+  const [costo, setCosto] = useState(COSTO_VACIO);
   const [errores, setErrores] = useState({});
   const set = (clave, valor) => setF((x) => ({ ...x, [clave]: valor }));
 
@@ -321,7 +323,8 @@ export function Restock({ m, onGuardado }) {
     if (Object.values(faltan).some(Boolean)) return;
     const proveedor = f.proveedor.trim();
     if (proveedor) await api.guardar_proveedor(proveedor);
-    await api.ingresar_material(m.nombre, cantidad, m.tipo, proveedor, fmt.leerClp(f.gasto), null,
+    const { total, unitario } = costos(costo, cantidad);
+    await api.ingresar_material(m.nombre, cantidad, m.tipo, proveedor, total, unitario,
                                 null, null, null, null, f.fecha);
     onGuardado();
   }
@@ -339,16 +342,12 @@ export function Restock({ m, onGuardado }) {
             <input className="entrada" id="rs-fecha" type="date" value={f.fecha} onChange={(e) => set("fecha", e.target.value)} />
           </Campo>
         </div>
-        <div className="fila fila--proveedor">
-          <Campo id="rs-proveedor" etiqueta="Proveedor">
-            <input className="entrada" id="rs-proveedor" type="text" list="lista-proveedores" autoComplete="off" placeholder="Opcional"
-                   value={f.proveedor} onChange={(e) => set("proveedor", e.target.value)} />
-          </Campo>
-          <Campo id="rs-gasto" etiqueta="Gasto">
-            <input className="entrada" id="rs-gasto" type="text" inputMode="numeric" placeholder="Opcional"
-                   value={f.gasto} onChange={(e) => set("gasto", fmt.clp(e.target.value))} />
-          </Campo>
-        </div>
+        <CostoCompra prefijo="rs" costo={costo} onCambiar={setCosto} cantidad={f.cantidad}
+                     unidad={m.tipo === "metro" ? "metro" : "unidad"} />
+        <Campo id="rs-proveedor" etiqueta="Proveedor">
+          <input className="entrada" id="rs-proveedor" type="text" list="lista-proveedores" autoComplete="off" placeholder="Opcional"
+                 value={f.proveedor} onChange={(e) => set("proveedor", e.target.value)} />
+        </Campo>
       </div>
       <div className="dlg__acciones">
         <button className="btn btn--primario btn--chico" type="submit">Guardar</button>

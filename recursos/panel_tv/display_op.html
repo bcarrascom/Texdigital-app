@@ -141,6 +141,9 @@
     color:var(--azul); font-weight:700; }
   .rollo-usado-datos .v{ font-size:2.1vh; font-weight:700; color:var(--txt); }
   .rollo-usado .n{ font-size:2.3vh; font-weight:700; color:var(--azul); flex:none; }
+  /* Impresa afuera (2026-12-09): ocupa el lugar del rollo, en ámbar. */
+  .rollo-usado.externa{ background:#2A211430; border-color:#5A442060; }
+  .rollo-usado.externa .rollo-usado-datos .k{ color:var(--ambar); }
   .card-bottom{ display:flex; justify-content:space-between; align-items:flex-end;
     border-top:1px solid var(--line); padding-top:.9vh; margin-top:auto; }
   .tema{ font-size:2vh; color:var(--txt-dim); max-width:62%; word-break:break-word; }
@@ -567,7 +570,16 @@ function render(){
     // el operario tiene que verlo de un vistazo, no encontrarlo mezclado
     // entre detalles de caja/estructura.
     const rolloUsado = Array.isArray(p.RollosUsados) ? p.RollosUsados[0] : null;
-    const rolloHTML = rolloUsado ? `
+    // Impresa afuera (ver core.repositorio_inventario.imprime_afuera): no
+    // sale de ningún rollo, y en su lugar se avisa que viene de afuera.
+    const rolloHTML = p.ImpresionExterna ? `
+        <div class="rollo-usado externa">
+          <span class="rollo-usado-ico">🚚</span>
+          <div class="rollo-usado-datos">
+            <span class="k">Tela</span>
+            <span class="v">Impresión externa</span>
+          </div>
+        </div>` : rolloUsado ? `
         <div class="rollo-usado">
           <span class="rollo-usado-ico">🧵</span>
           <div class="rollo-usado-datos">

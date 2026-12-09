@@ -4,6 +4,7 @@ import { useAvisos } from "@/context/AvisosContext";
 import Campo, { enterGuarda } from "@/components/Campo/Campo";
 import DialogoMorph from "@/components/DialogoMorph/DialogoMorph";
 import CampoTextil, { textilDe } from "./CampoTextil";
+import CostoCompra, { COSTO_VACIO, costos } from "./CostoCompra";
 import * as fmt from "@/utils/formato";
 
 /* Los diálogos del módulo Inventario: "Rollo nuevo" e "Ingresar material",
@@ -43,7 +44,8 @@ export function useTextilCreado(textilCreado, setF) {
    Bruno, 2026-11-04, ver core.repositorio_inventario.ancho_rollo). */
 function FormularioRollo({ textiles, textilInicial = "", textilCreado, onTextilNuevo, onCerrar, onGuardado }) {
   const aviso = useAvisos();
-  const [f, setF] = useState({ id: "", textil: textilInicial, restantes: "", proveedor: "", compra: "", valor: "" });
+  const [f, setF] = useState({ id: "", textil: textilInicial, restantes: "", proveedor: "", valor: "" });
+  const [costo, setCosto] = useState(COSTO_VACIO);
   const [errores, setErrores] = useState({});
   const set = (clave, valor) => setF((x) => ({ ...x, [clave]: valor }));
   useTextilCreado(textilCreado, setF);
@@ -96,7 +98,7 @@ function FormularioRollo({ textiles, textilInicial = "", textilCreado, onTextilN
     await recordarProveedor(proveedor);
     // Sin cambiar el número, se pide "el siguiente": si otra instalación tomó
     // el sugerido mientras tanto, este rollo se lleva el que sigue.
-    const r = await api.crear_rollo(textil, restantes, fmt.leerClp(f.compra) || 0, valor, proveedor, idElegido);
+    const r = await api.crear_rollo(textil, restantes, costos(costo, restantes).total || 0, valor, proveedor, idElegido);
     if (r?.error) {
       setErrorId(r.error);
       setErrores((x) => ({ ...x, id: true }));
@@ -121,18 +123,11 @@ function FormularioRollo({ textiles, textilInicial = "", textilCreado, onTextilN
             <input className="entrada" id="dr-restantes" type="number" step="0.01" min="0" value={f.restantes} onChange={(e) => set("restantes", e.target.value)} />
           </Campo>
         </div>
-        {/* El proveedor, al doble de ancho que el precio de compra: los nombres
-            suelen ser largos. */}
-        <div className="fila fila--proveedor">
-          <Campo id="dr-proveedor" etiqueta="Proveedor" requerido invalido={errores.proveedor}>
-            <input className="entrada" id="dr-proveedor" type="text" list="lista-proveedores" autoComplete="off"
-                   value={f.proveedor} onChange={(e) => set("proveedor", e.target.value)} />
-          </Campo>
-          <Campo id="dr-compra" etiqueta="Precio de compra">
-            <input className="entrada" id="dr-compra" type="text" inputMode="numeric" placeholder="Opcional"
-                   value={f.compra} onChange={(e) => set("compra", fmt.clp(e.target.value))} />
-          </Campo>
-        </div>
+        <Campo id="dr-proveedor" etiqueta="Proveedor" requerido invalido={errores.proveedor}>
+          <input className="entrada" id="dr-proveedor" type="text" list="lista-proveedores" autoComplete="off"
+                 value={f.proveedor} onChange={(e) => set("proveedor", e.target.value)} />
+        </Campo>
+        <CostoCompra prefijo="dr" costo={costo} onCambiar={setCosto} cantidad={f.restantes} unidad="metro" />
         <Campo id="dr-valor" etiqueta="Valor por ML/M²" requerido invalido={errores.valor} className="campo--mitad">
           <input className="entrada" id="dr-valor" type="text" inputMode="numeric"
                  value={f.valor} onChange={(e) => set("valor", fmt.clp(e.target.value))} />
@@ -163,25 +158,15 @@ export function DialogoMaterial({ abierto, origen, materiales, nombres, onCerrar
 function FormularioMaterial({ materiales, nombres, onCerrar, onGuardado }) {
   const aviso = useAvisos();
   // precargado: el precio de venta vino de un material existente (ver cambiar()).
-  const [f, setF] = useState({ nombre: "", cantidad: "", proveedor: "", total: "", unitario: "", valor: "", precargado: false });
+  const [f, setF] = useState({ nombre: "", cantidad: "", proveedor: "", valor: "", precargado: false });
+  const [costo, setCosto] = useState(COSTO_VACIO);
   const [errores, setErrores] = useState({});
 
   const existente = materiales.find((m) => (m.nombre || "").trim().toLowerCase() === f.nombre.trim().toLowerCase() && f.nombre.trim()) || null;
 
-  /* Costo total y unitario se completan uno al otro según la cantidad. */
-  function completarCostos(x, desde) {
-    const cantidad = parseFloat(x.cantidad);
-    if (!(cantidad > 0)) return x;
-    if (desde === "total" && fmt.leerClp(x.total) != null) return { ...x, unitario: fmt.clp(Math.round(fmt.leerClp(x.total) / cantidad)) };
-    if (desde === "unitario" && fmt.leerClp(x.unitario) != null) return { ...x, total: fmt.clp(Math.round(fmt.leerClp(x.unitario) * cantidad)) };
-    return x;
-  }
-
   function cambiar(clave, valor) {
     setF((x) => {
       let nuevo = { ...x, [clave]: valor };
-      if (clave === "total" || clave === "unitario") nuevo = completarCostos(nuevo, clave);
-      if (clave === "cantidad") nuevo = completarCostos(nuevo, fmt.leerClp(x.total) != null ? "total" : "unitario");
       /* Un material que ya existe ya tiene su precio de venta: se muestra de
          solo lectura (cambiarlo es un ajuste, y queda registrado como tal en
          su historial), y si el proveedor está vacío se trae el suyo. */
@@ -206,7 +191,8 @@ function FormularioMaterial({ materiales, nombres, onCerrar, onGuardado }) {
     setErrores(faltan);
     if (Object.values(faltan).some(Boolean)) return;
     await recordarProveedor(proveedor);
-    await api.ingresar_material(f.nombre.trim(), cantidad, "unidad", proveedor, fmt.leerClp(f.total), fmt.leerClp(f.unitario),
+    const { total, unitario } = costos(costo, cantidad);
+    await api.ingresar_material(f.nombre.trim(), cantidad, existente?.tipo || "unidad", proveedor, total, unitario,
                                 null, null, null, null, null, existente ? null : valor);
     aviso("Material ingresado.", "info");
     onGuardado();
@@ -229,14 +215,8 @@ function FormularioMaterial({ materiales, nombres, onCerrar, onGuardado }) {
             <input className="entrada" id="dm-proveedor" type="text" list="lista-proveedores" autoComplete="off" {...campo("proveedor")} />
           </Campo>
         </div>
-        <div className="fila">
-          <Campo id="dm-total" etiqueta="Costo total">
-            <input className="entrada" id="dm-total" type="text" inputMode="numeric" placeholder="Opcional" {...campo("total", fmt.clp)} />
-          </Campo>
-          <Campo id="dm-unitario" etiqueta="Costo unitario">
-            <input className="entrada" id="dm-unitario" type="text" inputMode="numeric" placeholder="Opcional" {...campo("unitario", fmt.clp)} />
-          </Campo>
-        </div>
+        <CostoCompra prefijo="dm" costo={costo} onCambiar={setCosto} cantidad={f.cantidad}
+                     unidad={existente?.tipo === "metro" ? "metro" : "unidad"} />
         {/* Obligatorio al dar de alta: sin él, el material no aporta ganancias
             y el faltante se nota recién al cotizar. */}
         <Campo id="dm-valor" etiqueta="Precio de venta" requerido={!existente} invalido={errores.valor}

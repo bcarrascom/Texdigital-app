@@ -141,6 +141,10 @@ def _producto_a_interno(p: dict) -> dict:
     manual = manual_valido(p.get("descuento_manual"))
     if manual:
         interno["descuento_manual"] = manual
+    # Switch "Impresión externa" del producto (ver core.repositorio_inventario.
+    # imprime_afuera): solo si está encendido.
+    if p.get("externa"):
+        interno["impresion_externa"] = True
     return interno
 
 
@@ -215,6 +219,7 @@ def _interno_a_frontend(interno: dict) -> dict:
         "terminaciones_caja": "CAJA TERMINADA",
         "ancho": "", "alto": "", "cantidad": "1", "tema": "", "obs": "",
         "forzar": False, "calc": None, "descuento_manual": interno.get("descuento_manual"),
+        "externa": bool(interno.get("impresion_externa")),
     }
     ancho = interno.get("ancho", 0.0)
     alto = interno.get("alto", 0.0)
