@@ -3,6 +3,7 @@ import { api } from "@/services/api";
 import Segmento from "@/components/Segmento/Segmento";
 import Campo, { enterGuarda } from "@/components/Campo/Campo";
 import DialogoMorph from "@/components/DialogoMorph/DialogoMorph";
+import CostoCompra, { COSTO_VACIO, costos } from "@/pages/Inventario/CostoCompra";
 import * as fmt from "@/utils/formato";
 
 /* Los diálogos de las tintas (ver core/repositorio_tintas.py): "Tinta nueva"
@@ -16,6 +17,7 @@ export const UNIDADES = [
   { valor: "unidad", etiqueta: "Unidades" },
 ];
 const SIMBOLO = { litro: "L", kilo: "kg", unidad: "un." };
+const POR = { litro: "litro", kilo: "kilo", unidad: "unidad" };
 
 const redondear = (n) => Math.round(n * 1000) / 1000;
 const numeroONull = (texto) => { const n = parseFloat(texto); return Number.isNaN(n) ? null : n; };
@@ -40,31 +42,17 @@ function ErrorDialogo({ texto }) {
   return texto ? <p className="aviso aviso--error" role="alert">{texto}</p> : null;
 }
 
-/* Costo total y unitario: se completa uno y el otro se calcula con la cantidad. */
-function completarCostos(x, desde) {
-  const cantidad = parseFloat(x.cantidad);
-  if (!(cantidad > 0)) return x;
-  if (desde === "total" && fmt.leerClp(x.total) != null) return { ...x, unitario: fmt.clp(Math.round(fmt.leerClp(x.total) / cantidad)) };
-  if (desde === "unitario" && fmt.leerClp(x.unitario) != null) return { ...x, total: fmt.clp(Math.round(fmt.leerClp(x.unitario) * cantidad)) };
-  return x;
-}
-
+/* El formulario de una compra: los campos de texto y el costo (ver CostoCompra). */
 function useCompra(inicial) {
   const [f, setF] = useState(inicial);
-  function cambiar(clave, valor) {
-    setF((x) => {
-      let nuevo = { ...x, [clave]: valor };
-      if (clave === "total" || clave === "unitario") nuevo = completarCostos(nuevo, clave);
-      if (clave === "cantidad") nuevo = completarCostos(nuevo, fmt.leerClp(x.total) != null ? "total" : "unitario");
-      return nuevo;
-    });
-  }
-  const campo = (clave, formato) => ({ value: f[clave], onChange: (e) => cambiar(clave, formato ? formato(e.target.value) : e.target.value) });
-  return [f, campo];
+  const [costo, setCosto] = useState(COSTO_VACIO);
+  const campo = (clave) => ({ value: f[clave], onChange: (e) => { const v = e.target.value; setF((x) => ({ ...x, [clave]: v })); } });
+  return [f, campo, costo, setCosto];
 }
 
-/* Los campos de una compra: cantidad, fecha, costo total o unitario, proveedor. */
-function CamposCompra({ prefijo, campo, errores, simbolo, requerida = true }) {
+/* Los campos de una compra: cantidad, fecha y el costo por unidad o total. */
+function CamposCompra({ prefijo, campo, costo, setCosto, cantidad, errores, unidad, requerida = true }) {
+  const simbolo = SIMBOLO[unidad];
   return (
     <>
       <div className="fila">
@@ -75,14 +63,8 @@ function CamposCompra({ prefijo, campo, errores, simbolo, requerida = true }) {
           <input className="entrada" id={`${prefijo}-fecha`} type="date" {...campo("fecha")} />
         </Campo>
       </div>
-      <div className="fila">
-        <Campo id={`${prefijo}-total`} etiqueta="Costo total" requerido={requerida} invalido={errores.costo}>
-          <input className="entrada" id={`${prefijo}-total`} type="text" inputMode="numeric" placeholder="$" {...campo("total", fmt.clp)} />
-        </Campo>
-        <Campo id={`${prefijo}-unitario`} etiqueta={`Costo por ${simbolo}`} invalido={errores.costo}>
-          <input className="entrada" id={`${prefijo}-unitario`} type="text" inputMode="numeric" placeholder="$" {...campo("unitario", fmt.clp)} />
-        </Campo>
-      </div>
+      <CostoCompra prefijo={prefijo} costo={costo} onCambiar={setCosto} cantidad={cantidad}
+                   unidad={POR[unidad]} requerido={requerida} invalido={errores.costo} />
     </>
   );
 }
@@ -103,13 +85,13 @@ function FormularioTintaNueva({ onCerrar, onGuardado }) {
   const [unidad, setUnidad] = useState("litro");
   const [nombre, setNombre] = useState("");
   const [proveedor, setProveedor] = useState("");
-  const [f, campo] = useCompra({ cantidad: "", fecha: hoyIso(), total: "", unitario: "" });
+  const [f, campo, costo, setCosto] = useCompra({ cantidad: "", fecha: hoyIso() });
   const [errores, setErrores] = useState({});
   const [error, setError] = useState("");
 
   async function guardar(e) {
     e.preventDefault();
-    const cantidad = numeroONull(f.cantidad), total = fmt.leerClp(f.total);
+    const cantidad = numeroONull(f.cantidad), { total } = costos(costo, f.cantidad);
     const conStock = cantidad != null && cantidad !== 0;
     const faltan = { nombre: !nombre.trim(), cantidad: conStock && !(cantidad > 0), costo: conStock && total == null, fecha: conStock && !f.fecha };
     setErrores(faltan);
@@ -138,7 +120,8 @@ function FormularioTintaNueva({ onCerrar, onGuardado }) {
           </Campo>
         </div>
         <span className="dlg-inventario__sub">Stock inicial</span>
-        <CamposCompra prefijo="dt" campo={campo} errores={errores} simbolo={SIMBOLO[unidad]} requerida={false} />
+        <CamposCompra prefijo="dt" campo={campo} costo={costo} setCosto={setCosto} cantidad={f.cantidad}
+                      errores={errores} unidad={unidad} requerida={false} />
         <ErrorDialogo texto={error} />
       </div>
       <div className="dlg__acciones">
@@ -152,13 +135,13 @@ function FormularioTintaNueva({ onCerrar, onGuardado }) {
 // ── Registrar compra ────────────────────────────────────────────────────────
 
 export function RegistrarCompra({ t, onCerrar, onGuardado }) {
-  const [f, campo] = useCompra({ cantidad: "", fecha: hoyIso(), total: "", unitario: "", proveedor: t.proveedor || "", descripcion: "" });
+  const [f, campo, costo, setCosto] = useCompra({ cantidad: "", fecha: hoyIso(), proveedor: t.proveedor || "", descripcion: "" });
   const [errores, setErrores] = useState({});
   const [error, setError] = useState("");
 
   async function guardar(e) {
     e.preventDefault();
-    const cantidad = numeroONull(f.cantidad), total = fmt.leerClp(f.total);
+    const cantidad = numeroONull(f.cantidad), { total } = costos(costo, f.cantidad);
     const faltan = { cantidad: !(cantidad > 0), costo: total == null, fecha: !f.fecha };
     setErrores(faltan);
     if (Object.values(faltan).some(Boolean)) return;
@@ -171,7 +154,8 @@ export function RegistrarCompra({ t, onCerrar, onGuardado }) {
     <form onSubmit={guardar} onKeyDown={enterGuarda}>
       <h2 className="dlg__titulo">Registrar compra · {t.nombre}</h2>
       <div className="dlg-ficha__campos">
-        <CamposCompra prefijo="rc" campo={campo} errores={errores} simbolo={t.simbolo} />
+        <CamposCompra prefijo="rc" campo={campo} costo={costo} setCosto={setCosto} cantidad={f.cantidad}
+                      errores={errores} unidad={t.unidad} />
         <Campo id="rc-proveedor" etiqueta="Proveedor">
           <input className="entrada" id="rc-proveedor" type="text" list="lista-proveedores" autoComplete="off" placeholder="Opcional" {...campo("proveedor")} />
         </Campo>

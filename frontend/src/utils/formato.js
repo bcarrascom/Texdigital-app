@@ -28,6 +28,26 @@ export function clp(texto) {
   return n == null ? "" : "$" + n.toLocaleString("es-CL");
 }
 
+/* Como clp()/leerClp(), con hasta dos decimales tras una coma: para un costo
+   por unidad, que puede no ser entero ($239,25 el metro de papel).
+       leerClpDecimal("$1.239,25") → 1239.25     clpDecimal("1239,25") → "$1.239,25" */
+export function leerClpDecimal(texto) {
+  const s = String(texto ?? "").replace(/[^\d,]/g, "");
+  if (!/\d/.test(s)) return null;
+  const [ent, dec = ""] = s.split(",");
+  return parseFloat(`${ent || "0"}.${dec.slice(0, 2) || "0"}`);
+}
+export function clpDecimal(texto) {
+  const s = String(texto ?? "").replace(/[^\d,]/g, "");
+  if (!s) return "";
+  const coma = s.indexOf(",");
+  const ent = coma < 0 ? s : s.slice(0, coma);
+  const dec = coma < 0 ? null : s.slice(coma + 1).replace(/,/g, "").slice(0, 2);
+  return "$" + (ent ? parseInt(ent, 10).toLocaleString("es-CL") : "0") + (dec == null ? "" : "," + dec);
+}
+/* Un monto ya calculado con hasta dos decimales: 1239.254 → "$1.239,25". */
+export const pesosDecimal = (v) => "$" + (Math.round(Number(v) * 100) / 100).toLocaleString("es-CL", { maximumFractionDigits: 2 });
+
 /* "2026-10-20" o "2026/10/20" → "20-10-2026" */
 export function fecha(iso) {
   if (!iso) return "";
