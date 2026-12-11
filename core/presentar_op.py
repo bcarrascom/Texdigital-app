@@ -12,6 +12,8 @@ core.precios.
 
 from pathlib import Path
 
+from core.documento_html import escribir as escribir_documento
+
 from core.rutas import RECURSOS
 from core.repositorio_ops import carpeta_html, op_inser_marcada
 from core.titulo_impresion import titulo_impresion
@@ -528,5 +530,5 @@ def generar_html(op: dict) -> Path:
         html = html.replace(placeholder, str(valor))
 
     destino = carpeta_html() / f"{numero}.html"
-    destino.write_text(html, encoding="utf-8")
+    escribir_documento(destino, html)
     return destino
