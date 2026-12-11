@@ -11,6 +11,8 @@ el contenido de los placeholders {{...}}.
 
 from pathlib import Path
 
+from core.documento_html import escribir as escribir_documento
+
 from core.rutas import RECURSOS
 from core import lista_precios
 from core.repositorio_cotizaciones import carpeta_html
@@ -207,5 +209,5 @@ def generar_html(json_dict: dict) -> Path:
         html = html.replace(placeholder, str(valor))
 
     destino = carpeta_html() / f"{numero}.html"
-    destino.write_text(html, encoding="utf-8")
+    escribir_documento(destino, html)
     return destino

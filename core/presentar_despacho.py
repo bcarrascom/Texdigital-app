@@ -9,6 +9,8 @@ despacha, cuánto, y adónde.
 
 from pathlib import Path
 
+from core.documento_html import escribir as escribir_documento
+
 from core.rutas import RECURSOS
 from core.repositorio_despachos import carpeta_guias_html
 
@@ -87,5 +89,5 @@ def generar_html(guia: dict) -> Path:
         html = html.replace(placeholder, str(valor))
 
     destino = carpeta_guias_html() / f"{guia.get('numero_guia')}.html"
-    destino.write_text(html, encoding="utf-8")
+    escribir_documento(destino, html)
     return destino
