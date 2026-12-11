@@ -20,10 +20,42 @@ class AbrirTest(unittest.TestCase):
         """Corre navegador._abrir como en el Mac; `respuestas` son las
         salidas de cada osascript, en orden."""
         with mock.patch.object(navegador.sys, "platform", "darwin"), \
+             mock.patch.object(navegador, "_registrar"), \
              mock.patch.object(navegador.subprocess, "run", side_effect=respuestas) as run, \
              mock.patch.object(navegador.webbrowser, "open") as abrir:
             navegador._abrir(self.URL)
         return run, abrir
+
+    def test_osascript_colgado_abre_como_siempre(self):
+        """Reporte del administrador (2026-12-11): si osascript se queda
+        esperando (el permiso de macOS sin responder), igual se abre."""
+        colgado = subprocess.TimeoutExpired(cmd="osascript", timeout=20)
+        run, abrir = self._abrir_en_mac([_resultado("com.apple.Safari"), colgado])
+        abrir.assert_called_once_with(self.URL)
+        for llamada in run.call_args_list:
+            self.assertIn("timeout", llamada.kwargs)
+
+    def test_por_defecto_colgado_abre_como_siempre(self):
+        colgado = subprocess.TimeoutExpired(cmd="osascript", timeout=10)
+        _, abrir = self._abrir_en_mac([colgado])
+        abrir.assert_called_once_with(self.URL)
+
+    def test_si_webbrowser_no_puede_usa_open(self):
+        with mock.patch.object(navegador.sys, "platform", "darwin"), \
+             mock.patch.object(navegador, "_registrar"), \
+             mock.patch.object(navegador.subprocess, "run",
+                               side_effect=[_resultado("org.mozilla.firefox"), _resultado()]) as run, \
+             mock.patch.object(navegador.webbrowser, "open", return_value=False):
+            navegador._abrir(self.URL)
+        self.assertEqual(run.call_args_list[-1].args[0], ["open", self.URL])
+
+    def test_un_error_inesperado_no_impide_abrir(self):
+        with mock.patch.object(navegador.sys, "platform", "darwin"), \
+             mock.patch.object(navegador, "_registrar"), \
+             mock.patch.object(navegador, "_navegador_por_defecto", side_effect=RuntimeError("x")), \
+             mock.patch.object(navegador.webbrowser, "open") as abrir:
+            navegador._abrir(self.URL)
+        abrir.assert_called_once_with(self.URL)
 
     def test_chrome_abre_una_pestana_y_no_llama_a_webbrowser(self):
         run, abrir = self._abrir_en_mac([_resultado("com.google.Chrome\n"), _resultado("ok\n")])

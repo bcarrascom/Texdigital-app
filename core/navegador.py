@@ -18,13 +18,30 @@ de los basados en Chromium, o algo falla, se abre como antes.
 
 Se abre en un hilo aparte: mientras macOS espera la respuesta al permiso,
 la pantalla de la app no queda esperando.
+
+Reporte del administrador (2026-12-11): en su Mac, "Guardar y abrir" guardaba
+la cotización pero no abría nada. Ningún AppleScript tenía tiempo límite: si
+osascript se quedaba esperando (p. ej. el aviso de permiso de macOS, que
+puede quedar detrás de otra ventana o en otro escritorio), no se abría nada
+y tampoco se llegaba a abrir como antes. Ahora cada AppleScript tiene un
+tiempo límite, y pasado ese tiempo se abre como antes. Cada intento queda en
+SistemaGestion_navegador.log, en la carpeta temporal ($TMPDIR en el Mac).
 """
 
 import subprocess
 import sys
+import tempfile
 import threading
 import webbrowser
+from datetime import datetime
 from pathlib import Path
+
+# Segundos que se espera a cada AppleScript. El de la pestaña es más largo:
+# la primera vez espera a que se responda el permiso de macOS.
+_ESPERA_POR_DEFECTO = 10
+_ESPERA_PESTANA = 20
+
+_LOG_MAX = 200_000   # bytes: pasado eso, el log parte de nuevo
 
 _SAFARI = {"com.apple.Safari", "com.apple.SafariTechnologyPreview"}
 
@@ -97,17 +114,39 @@ end run
 '''
 
 
-def _osascript(script: str, *args: str) -> str | None:
+def ruta_log() -> Path:
+    return Path(tempfile.gettempdir()) / "SistemaGestion_navegador.log"
+
+
+def _registrar(texto: str) -> None:
+    """Anota una línea en el log. Nunca falla: abrir el documento importa más."""
+    try:
+        ruta = ruta_log()
+        modo = "w" if ruta.exists() and ruta.stat().st_size > _LOG_MAX else "a"
+        with ruta.open(modo, encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {texto}\n")
+    except Exception:
+        pass
+
+
+def _osascript(script: str, *args: str, espera: float = _ESPERA_POR_DEFECTO) -> str | None:
     """Corre un AppleScript y devuelve lo que imprime, o None si falló
-    (p. ej. el permiso negado: error -1743)."""
+    (p. ej. el permiso negado: error -1743) o tardó más de `espera`
+    segundos (subprocess.run cierra osascript, y lo que iba a hacer ya no
+    se hace: no queda una pestaña de más)."""
     try:
         r = subprocess.run(["osascript", "-", *args], input=script,
-                           capture_output=True, text=True)
-    except OSError:
+                           capture_output=True, text=True, timeout=espera)
+    except subprocess.TimeoutExpired:
+        _registrar(f"osascript no respondió en {espera:g} s")
+        return None
+    except OSError as e:
+        _registrar(f"osascript no se pudo correr: {e}")
         return None
     if r.returncode != 0:
+        _registrar(f"osascript salió con {r.returncode}: {(r.stderr or '').strip()}")
         return None
-    return r.stdout.strip()
+    return (r.stdout or "").strip()
 
 
 def _navegador_por_defecto() -> str:
@@ -123,16 +162,42 @@ def _script_pestana(bundle_id: str) -> str | None:
 
 
 def _abrir_en_pestana_mac(url: str) -> bool:
-    script = _script_pestana(_navegador_por_defecto())
+    navegador = _navegador_por_defecto()
+    script = _script_pestana(navegador)
     if script is None:
+        _registrar(f"navegador por defecto: {navegador or '(ninguno)'}, sin pestaña por AppleScript")
         return False
-    return _osascript(script, url) == "ok"
+    resultado = _osascript(script, url, espera=_ESPERA_PESTANA)
+    _registrar(f"navegador por defecto: {navegador}, pestaña: {resultado}")
+    return resultado == "ok"
+
+
+def _abrir_como_siempre(url: str) -> None:
+    try:
+        if webbrowser.open(url):
+            return
+        _registrar("webbrowser.open no encontró cómo abrir")
+    except Exception as e:
+        _registrar(f"webbrowser.open falló: {e!r}")
+    # En el Mac, el último recurso es `open`, lo mismo que un doble clic
+    # en el Finder.
+    if sys.platform == "darwin":
+        try:
+            r = subprocess.run(["open", url], capture_output=True, text=True, timeout=15)
+            _registrar(f"open salió con {r.returncode}: {(r.stderr or '').strip()}")
+        except Exception as e:
+            _registrar(f"open falló: {e!r}")
 
 
 def _abrir(url: str) -> None:
-    if sys.platform == "darwin" and _abrir_en_pestana_mac(url):
-        return
-    webbrowser.open(url)
+    if sys.platform == "darwin":
+        _registrar(f"abrir {url}")
+        try:
+            if _abrir_en_pestana_mac(url):
+                return
+        except Exception as e:
+            _registrar(f"pestaña por AppleScript falló: {e!r}")
+    _abrir_como_siempre(url)
 
 
 def abrir_html(ruta: Path) -> None:
