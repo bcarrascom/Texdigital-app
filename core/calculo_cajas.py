@@ -155,12 +155,19 @@ def seleccionar_fp(watts: float, catalogo_fp: list[dict]) -> dict | None:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def traseras_tipo(perfil: str, luces1_nombre: str) -> str:
-    """Trasera a usar detrás de la caja. Las mallas (Malla 150 o Malla 12v)
-    NUNCA llevan traseras — la luz misma cubre el fondo — así que van con
-    el perfil doble en "Sin traseras" (corrige la versión original del MD,
-    que proponía Alucobond 122x244 para mallas: en la práctica no se usa)."""
-    if _es_perfil_doble(perfil) or _es_malla(luces1_nombre):
+    """Trasera a usar detrás de la caja (regla de Bruno, 2026-12-14):
+    perfil doble → sin traseras; una malla en Luces 1 (Malla 150 o Malla
+    12v) → Alucobond; cualquier otra luz → Trovicel.
+
+    Lo decide la luz elegida, no la medida de la caja: perfil 60 o lado
+    corto ≥ 1,5 m dicen qué luz corresponde (luces1_default), pero si el
+    usuario eligió otra, manda la elegida. Así calza con la cotización real
+    7359 (caja de 2,68 × 2,785 con M12, cobrada con Trovicel). Hasta v2.5.1
+    una caja con malla salía "Sin traseras" y Alucobond no se elegía nunca."""
+    if _es_perfil_doble(perfil):
         return "Sin traseras"
+    if _es_malla(luces1_nombre):
+        return "Alucobond 122x244"
     return "Trovicel 122"
 
 
