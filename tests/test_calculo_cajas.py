@@ -141,18 +141,22 @@ class TestCajaGrandeConLedLateral(unittest.TestCase):
 
 class TestTraseras(unittest.TestCase):
 
+    """Regla de Bruno (2026-12-14): perfil doble → sin traseras; malla en
+    Luces 1 → Alucobond; otra luz → Trovicel."""
+
     def test_perfil_doble_sin_traseras(self):
         self.assertEqual(traseras_tipo("PERFIL 100 MM DOBLE", "M12"), "Sin traseras")
+        # Aunque lleve malla, el doble manda.
         self.assertEqual(traseras_tipo("PERFIL 120 MM DOBLE", "Malla 150"), "Sin traseras")
 
-    def test_luz_malla_sin_traseras(self):
-        # Corrección sobre la versión original del MD: las mallas NUNCA
-        # llevan traseras (la luz misma cubre el fondo), no "Alucobond".
-        self.assertEqual(traseras_tipo("PERFIL 80 MM", "Malla 150"), "Sin traseras")
-        self.assertEqual(traseras_tipo("PERFIL 100 MM SIMPLE", "Malla 12v"), "Sin traseras")
+    def test_malla_alucobond(self):
+        self.assertEqual(traseras_tipo("PERFIL 80 MM", "Malla 150"), "Alucobond 122x244")
+        self.assertEqual(traseras_tipo("PERFIL 100 MM SIMPLE", "Malla 12v"), "Alucobond 122x244")
+        self.assertEqual(traseras_tipo("PERFIL 60 MM", "Malla 150"), "Alucobond 122x244")
 
-    def test_led_lateral_trovicel(self):
+    def test_otra_luz_trovicel(self):
         self.assertEqual(traseras_tipo("PERFIL 80 MM", "M12"), "Trovicel 122")
+        self.assertEqual(traseras_tipo("PERFIL 80 MM", "sin luces"), "Trovicel 122")
 
 
 class TestFP(unittest.TestCase):
@@ -364,28 +368,35 @@ class TestRedondeoTrasteras(unittest.TestCase):
         self.assertEqual(f["cantidad_x_caja"], 0)
         self.assertEqual(f["cantidad_total"], 0)
 
-    def test_malla_150_sin_traseras(self):
-        # Las mallas NUNCA llevan traseras, sin importar el tamaño de la caja.
+    def test_caja_con_malla_lleva_alucobond(self):
+        # La caja de la captura del reporte (2026-12-14): 100 MM SIMPLE de
+        # 2,45 x 3,57 con Malla 12v. Antes salía "Sin traseras".
         r = calcular_caja(
-            ancho=2.0, alto=2.0, cantidad=3, perfil="PERFIL 80 MM",
-            luces1="Malla 150", luces2="sin luces",
+            ancho=2.45, alto=3.57, cantidad=2, perfil="PERFIL 100 MM SIMPLE",
+            luces1="Malla 12v", luces2="Malla 12v",
             catalogo_luces=CATALOGO_LUCES, catalogo_fp=CATALOGO_FP,
         )
         f = _fila(r, "Traseras")
-        self.assertEqual(f["tipo"], "Sin traseras")
-        self.assertEqual(f["cantidad_x_caja"], 0)
-        self.assertEqual(f["cantidad_total"], 0)
+        self.assertEqual(f["tipo"], "Alucobond 122x244")
+        self.assertEqual(f["cantidad_x_caja"], 3)   # 8,75 m² / 2,977 m²
+        self.assertEqual(f["cantidad_total"], 6)
 
-    def test_malla_12v_sin_traseras(self):
-        r = calcular_caja(
-            ancho=1.0, alto=1.0, cantidad=2, perfil="PERFIL 80 MM",
+    def test_la_trasera_la_decide_luces_1_no_la_medida(self):
+        # Una caja chica con malla elegida a mano lleva Alucobond, y una
+        # grande con M12 (la 7359 real) lleva Trovicel.
+        chica = calcular_caja(
+            ancho=1.0, alto=1.0, cantidad=1, perfil="PERFIL 80 MM",
             luces1="Malla 12v", luces2="sin luces",
             catalogo_luces=CATALOGO_LUCES, catalogo_fp=CATALOGO_FP,
         )
-        f = _fila(r, "Traseras")
-        self.assertEqual(f["tipo"], "Sin traseras")
-        self.assertEqual(f["cantidad_x_caja"], 0)
-        self.assertEqual(f["cantidad_total"], 0)
+        self.assertEqual(_fila(chica, "Traseras")["tipo"], "Alucobond 122x244")
+        self.assertEqual(_fila(chica, "Traseras")["cantidad_x_caja"], 1)
+        grande = calcular_caja(
+            ancho=2.68, alto=2.785, cantidad=1, perfil="PERFIL 100 MM SIMPLE",
+            luces1="M12", luces2="sin luces",
+            catalogo_luces=CATALOGO_LUCES, catalogo_fp=CATALOGO_FP,
+        )
+        self.assertEqual(_fila(grande, "Traseras")["tipo"], "Trovicel 122")
 
     def test_fp_ya_era_entero(self):
         r = calcular_caja(

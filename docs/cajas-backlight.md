@@ -60,7 +60,7 @@ El campo `Caja` de un producto puede ser:
 ```
 
 `Traseras`, `Luces 1`, `Luces 2` y `FP` siempre traen `{tipo,
-cantidad_x_caja, cantidad_total}`. Un material en 0 (mallas sin traseras,
+cantidad_x_caja, cantidad_total}`. Un material en 0 (perfil doble sin traseras,
 "sin luces", watts 0 sin FP) se sigue guardando en el JSON, pero el panel
 de producción no lo muestra.
 
@@ -75,10 +75,13 @@ el repo), con dos correcciones encontradas durante las pruebas:
   eso el redondeo tiene que pasar *antes* de sumar, y quedar guardado en
   el JSON — así el archivo refleja cuánto material hay que pedir de
   verdad.
-- **Las mallas (Malla 150 y Malla 12v) nunca llevan traseras.** La
-  especificación original proponía "Alucobond 122x244" para ese caso; en
-  la práctica no se usa — la malla misma cubre el fondo. Ahora da "Sin
-  traseras" con cantidad 0, igual que un perfil doble.
+- **Traseras** (regla de Bruno, 2026-12-14): perfil doble → "Sin
+  traseras" (cantidad 0); una malla en Luces 1 (Malla 150 o Malla 12v) →
+  "Alucobond 122x244"; cualquier otra luz → "Trovicel 122". Lo decide la
+  luz elegida, no la medida: perfil 60 o lado corto ≥ 1,5 m solo dicen qué
+  luz corresponde por defecto. Así calza con la cotización real 7359 (caja
+  de 2,68 × 2,785 con M12, cobrada con Trovicel). Hasta v2.5.1 las mallas
+  salían "Sin traseras" y Alucobond no se elegía nunca.
 - **Malla 150 y Malla 12v se cuentan y cobran EXACTAMENTE igual que
   cualquier led lateral** (M12, M6, ...): su propio ancho físico ("medida"
   en `luces.json` — 0.3 m y 1.0 m respectivamente) en la misma fórmula de
