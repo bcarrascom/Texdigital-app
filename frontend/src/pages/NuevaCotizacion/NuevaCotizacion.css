@@ -15,11 +15,15 @@
   .lienzo {
     display: grid;
     grid-template-rows: repeat(2, 100%);   /* dos zonas, cada una del alto del marco */
+    /* Del ancho de la ventana, no del contenido: sin esto, con muchos
+       productos (~40+) la fila de números del mapa ensancha la columna, y con
+       ~90 la pantalla queda en blanco (todo centrado fuera de la vista). */
+    grid-template-columns: minmax(0, 1fr);
     height: 100%;
     transform: translateY(calc(var(--zona, 0) * -100%));
     transition: transform var(--m-bajada) var(--ease-expandir);
   }
-  .zona { min-height: 0; display: grid; }
+  .zona { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 
   /* ── Zona 0 · venta + cliente ────────────────────────────────────────────── */
   .datos {
@@ -73,6 +77,8 @@
     align-items: end;
   }
   .campo--angosto .stepper__btn, .fila-trabajo .stepper__btn { width: 2.25rem; }
+  /* Con el relleno de siempre, un N° de productos de 3 cifras quedaba cortado. */
+  .fila-trabajo .stepper .entrada { padding-inline: var(--e-1); }
   /* La casilla tiene que medir lo mismo que una etiqueta de campo, si no la
      primera fila crece y los campos de abajo dejan de calzar con la derecha. */
   .fila-trabajo .chip-casilla input { width: 1.25rem; height: 1.25rem; }
