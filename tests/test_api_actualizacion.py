@@ -8,6 +8,7 @@ Correr con:  python -m unittest tests.test_api_actualizacion -v
 """
 
 import sys
+import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
@@ -32,6 +33,13 @@ class TestApiActualizacion(unittest.TestCase):
                                  side_effect=lambda target, args=(), daemon=None: mock.Mock(start=lambda: target(*args)))
         hilo.start()
         self.addCleanup(hilo.stop)
+        # El log del actualizador va a una carpeta temporal, no al de verdad.
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.log = Path(self._tmp.name) / "actualizador.log"
+        log = mock.patch.object(api_act.actualizador, "ruta_log_actualizador", return_value=self.log)
+        log.start()
+        self.addCleanup(log.stop)
         self.api = api_act.ApiActualizacion()
 
     def test_sin_frozen_no_busca(self):
@@ -78,6 +86,21 @@ class TestApiActualizacion(unittest.TestCase):
                 self.api.instalar()
             self.assertEqual(self.api.estado()["fase"], "error")
             self.assertEqual(self.api.buscar()["fase"], "disponible")
+
+    def test_si_falla_la_instalacion_el_error_completo_queda_en_el_log(self):
+        error = PermissionError(5, "Acceso denegado", r"C:\App\Sistema de Gestion.nueva\x.dll")
+        error.winerror = 5
+        with mock.patch.object(api_act.actualizador, "buscar_actualizacion", return_value=RELEASE):
+            self.api.buscar()
+        with mock.patch.object(api_act.actualizador, "aplicar_actualizacion", side_effect=error):
+            self.api.instalar()
+        texto = self.log.read_text(encoding="utf-8")
+        self.assertIn("No se pudo actualizar", texto)
+        self.assertIn("v2.1.1", texto)
+        self.assertIn("Traceback", texto)
+        self.assertIn("PermissionError", texto)
+        self.assertIn("Sistema de Gestion.nueva", texto)
+        self.assertIn("Carpeta de la app:", texto)
 
     def test_no_instala_sin_una_version_encontrada(self):
         with mock.patch.object(api_act.actualizador, "aplicar_actualizacion") as aplicar:

@@ -121,6 +121,7 @@ class ApiActualizacion:
             actualizador.aplicar_actualizacion(release, on_progreso=progreso)
         except Exception as e:
             # No se tocó nada: "Reintentar" vuelve a buscar (ver buscar).
+            actualizador.anotar_error(e, release)
             self._poner(fase="error", error=_mensaje(e))
             return
         self._poner(fase="listo", nueva=release["tag"])
