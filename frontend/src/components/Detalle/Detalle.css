@@ -27,6 +27,9 @@
        useLateralSinScroll en Detalle.jsx). */
     position: sticky; top: var(--lateral-top, 0px);
     display: grid; gap: var(--e-4);
+    /* Del ancho de su columna, no del contenido: con 236 productos, los
+       puntitos del visor la estiraban hasta salirse de la ventana. */
+    grid-template-columns: minmax(0, 1fr);
     padding: var(--e-4);
     background: var(--c-superficie);
     border: 1.5px solid var(--c-borde);
