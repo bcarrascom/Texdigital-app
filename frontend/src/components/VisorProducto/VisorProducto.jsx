@@ -11,6 +11,8 @@ import "./VisorProducto.css";
    CSS (x/y/width/height) y su borde brilla mientras dura el cambio. */
 
 const ALTO = 70;
+// Más que esto no caben en una línea del panel: se muestra "3 / 236".
+const MAX_PUNTOS = 16;
 // --m-visor (VisorProducto.css): 3 × --m-media
 const DURACION_BRILLO_MS = 840;
 
@@ -54,11 +56,15 @@ export default function VisorProducto({ producto: p, indice, total }) {
       </div>
       <div className="visor__pie">
         <span className="visor__unidades">{cant} {cant === 1 ? "unidad" : "unidades"}</span>
-        <span className="visor__puntos">
-          {Array.from({ length: total }, (_, k) => (
-            <span key={k} className="visor__punto" data-activo={k === indice || undefined} />
-          ))}
-        </span>
+        {total > MAX_PUNTOS ? (
+          <span className="visor__contador">{indice + 1} / {total}</span>
+        ) : (
+          <span className="visor__puntos">
+            {Array.from({ length: total }, (_, k) => (
+              <span key={k} className="visor__punto" data-activo={k === indice || undefined} />
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );

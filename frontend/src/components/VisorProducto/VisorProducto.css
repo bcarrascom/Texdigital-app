@@ -8,6 +8,7 @@
   --m-visor: calc(var(--m-media) * 3);
   --m-visor-rapida: calc(var(--m-rapida) * 2);
   display: grid; gap: var(--e-2);
+  grid-template-columns: minmax(0, 1fr);
 }
 .visor__cab {
   display: flex; align-items: baseline; gap: var(--e-2);
@@ -82,3 +83,5 @@
               transform var(--m-visor-rapida) var(--ease-salida);
 }
 .visor__punto[data-activo] { background: var(--c-tema-fuerte); transform: scale(1.5); }
+/* Con muchos productos, en vez de los puntitos. */
+.visor__contador { font-family: var(--f-mono); white-space: nowrap; }
