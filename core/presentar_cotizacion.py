@@ -72,8 +72,10 @@ def _fila_producto(p: dict, interno: dict, kwargs: dict, ml_o_area_facturable: f
             detalle = caja.get("perfil", "")
         else:
             nombre = f"Backlight · {p.get('Tela', '')}"
-            # Con terminaciones ya no es "solo" tela (pedido de Bruno, 2026-11-26).
-            detalle = "" if terminaciones else "Solo tela impresa"
+            # Con terminaciones ya no es "solo" tela (pedido de Bruno,
+            # 2026-11-26), y lo dice (2026-12-17): sin texto, los clientes
+            # creían que el precio no incluía las terminaciones.
+            detalle = "Textil con terminaciones" if terminaciones else "Solo tela impresa"
         if tema:
             detalle = f"{detalle} · Tema: {tema}" if detalle else f"Tema: {tema}"
         estructuras = []   # un backlight no tiene

@@ -99,6 +99,7 @@ class TestBacklightConTerminaciones(_ConRutaTemporal):
         cot["productos"][0]["Terminaciones"] = ["Ojetillos"]
         html = generar_html(cot).read_text(encoding="utf-8")
         self.assertNotIn("Solo tela impresa", html)
+        self.assertIn('<div class="prod-detalle">Textil con terminaciones', html)
         self.assertIn("<b>Terminaciones:</b> Ojetillos", html)
 
     def test_un_monto_a_mano_no_se_muestra_ni_cambia_el_detalle(self):
