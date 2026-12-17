@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import traceback
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -251,6 +252,32 @@ def ruta_log_actualizador() -> Path:
     descarga (que el script borra sola al final, éxito o no), así que
     sobrevive para poder revisarlo después de un intento fallido."""
     return Path(tempfile.gettempdir()) / "SistemaGestion_actualizador.log"
+
+
+def anotar_error(error: BaseException, release: dict | None = None) -> None:
+    """Deja en el log del actualizador la excepción completa de un intento
+    que falló antes de lanzar el script (ver aplicar_actualizacion). La
+    pantalla solo muestra un resumen ("No se pudo escribir en la carpeta de
+    la app…"), y en Windows, v2.5.3 -> v2.5.4 (2026-12-17), falló así dos
+    veces sin que se supiera qué archivo ni qué paso: con esto queda la
+    ruta, el código de Windows y la línea. Nunca falla."""
+    try:
+        from datetime import datetime
+        try:
+            carpeta = _carpeta_instalada()
+        except Exception:
+            carpeta = "?"
+        nueva = (release or {}).get("tag", "?")
+        lineas = [
+            f"{datetime.now():%Y-%m-%d %H:%M:%S} === No se pudo actualizar (v{VERSION} -> {nueva}) ===",
+            f"Carpeta de la app: {carpeta}",
+            *"".join(traceback.format_exception(type(error), error, error.__traceback__)).rstrip().splitlines(),
+            "",
+        ]
+        with open(ruta_log_actualizador(), "a", encoding="utf-8") as f:
+            f.write("\n".join(lineas) + "\n")
+    except Exception:
+        pass
 
 
 # Carpeta de trabajo del script de reemplazo: nunca la de la instalación
