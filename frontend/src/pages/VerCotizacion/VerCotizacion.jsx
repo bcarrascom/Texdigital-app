@@ -9,7 +9,7 @@ import Cargando from "@/components/Cargando/Cargando";
 import Pista from "@/components/Pista/Pista";
 import TituloDeslizante from "@/components/TituloDeslizante/TituloDeslizante";
 import { Datos, VistaDetalle } from "@/components/Detalle/Detalle";
-import { DialogoAprobar, DialogoEliminar, DialogoMaterialesBloqueado } from "./DialogosCotizacion";
+import { DialogoAprobar, DialogoDividirRollos, DialogoEliminar, DialogoMaterialesBloqueado } from "./DialogosCotizacion";
 import { AvisoPrecios, DialogoPrecios } from "./CambiosPrecios";
 import { lineaParaDialogo, PieProducto, PlataAjustes } from "./Descuentos";
 import { DialogoDescuentoLinea, DialogoDescuentoPedido, DialogoRestablecer } from "@/components/Descuentos/Descuentos";
@@ -63,9 +63,13 @@ export default function VerCotizacion() {
   const primera = useRef(null);
   if (cot && primera.current === null) primera.current = cot.numero;
 
-  // "eliminar" | "bloqueado" | "aprobar" | "precios" | "restablecer" | "correo" | null
+  // "eliminar" | "bloqueado" | "dividir" | "aprobar" | "precios" | "restablecer" | "correo" | null
   const [dialogo, setDialogo] = useState(null);
   const [faltantes, setFaltantes] = useState([]);
+  // Productos que solo caben repartidos entre varios rollos: se pregunta
+  // antes de las fechas, y aceptarlo aprueba con la división.
+  const [division, setDivision] = useState([]);
+  const [dividir, setDividir] = useState(false);
   const [manuales, setManuales] = useState([]);
   const cerrarDialogo = () => setDialogo(null);
 
@@ -92,6 +96,17 @@ export default function VerCotizacion() {
       setDialogo("bloqueado");
       return;
     }
+    const d = (await api.division_rollos_cotizacion(numero)) || [];
+    if (d.length) {
+      setDivision(d);
+      setDialogo("dividir");
+      return;
+    }
+    await abrirAprobar(false);
+  }
+
+  async function abrirAprobar(conDivision) {
+    setDividir(conDivision);
     setManuales((await api.materiales_manuales_pendientes(numero)) || []);
     setDialogo("aprobar");
   }
@@ -180,6 +195,8 @@ export default function VerCotizacion() {
           <DialogoMaterialesBloqueado abierto={dialogo === "bloqueado"} faltantes={faltantes}
                                       onCerrar={cerrarDialogo}
                                       onNuevoRollo={(textil) => navigate(rutas.inventario({ nuevo_textil: textil }))} />
+          <DialogoDividirRollos abierto={dialogo === "dividir"} division={division}
+                                onCerrar={cerrarDialogo} onAceptar={() => abrirAprobar(true)} />
           <DialogoPrecios abierto={dialogo === "precios"} cambios={cot.cambios_precios}
                           onCerrar={cerrarDialogo} onDecidir={decidirPrecios} />
           <DialogoDescuentoLinea abierto={!!lineaEditando} linea={lineaEditando}
@@ -190,7 +207,7 @@ export default function VerCotizacion() {
                                   onGuardar={guardarDescuentos} />
           <DialogoRestablecer abierto={dialogo === "restablecer"} onCerrar={cerrarDialogo} onConfirmar={restablecer} />
           <DialogoEnviarCorreo abierto={dialogo === "correo"} numero={cot.numero} onCerrar={cerrarDialogo} onEnviado={correoEnviado} />
-          <DialogoAprobar abierto={dialogo === "aprobar"} cot={cot} manuales={manuales}
+          <DialogoAprobar abierto={dialogo === "aprobar"} cot={cot} manuales={manuales} dividir={dividir}
                           onCerrar={cerrarDialogo} onEditar={editar}
                           onAprobada={() => navigate(rutas.ops(), { replace: true })} />
         </>

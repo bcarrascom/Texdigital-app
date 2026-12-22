@@ -141,6 +141,12 @@ export default {
     ? [{ textil: "Tela backlit", faltante: 3.5, necesario: 16, disponible: 12.5 }]
     : []),
 
+  /* La 9012 solo se aprueba repartiendo un producto entre dos rollos. */
+  division_rollos_cotizacion: (numero) => (Number(numero) === 9012
+    ? [{ indice: 0, producto: "Bolsa de viaje", tema: "Bolsa MAC", textil: "Novak repel", unidades: 300,
+         partes: [{ id: "9011", unidades: 175, metros: 76.83 }, { id: "0133", unidades: 125, metros: 55.17 }] }]
+    : []),
+
   materiales_manuales_pendientes: () => [{ id: "m-1", nombre: "Cinta doble faz", tipo: "unidad" }],
 
   aprobar_cotizacion: (numero, ingreso, entrega, consumos, para) => {

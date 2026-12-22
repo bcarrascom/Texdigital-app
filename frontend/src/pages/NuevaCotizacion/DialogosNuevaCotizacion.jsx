@@ -1,5 +1,5 @@
 import Dialogo from "@/components/Dialogo/Dialogo";
-import * as fmt from "@/utils/formato";
+import { textoFaltante } from "@/pages/VerCotizacion/DialogosCotizacion";
 
 /* Confirmación antes de quitar un producto. */
 export function DialogoQuitar({ indice, onCerrar, onConfirmar }) {
@@ -34,7 +34,7 @@ export function DialogoMateriales({ faltantes, onDecidir, onNuevoRollo }) {
             <div className="material-falta__info">
               <strong>{f.textil}</strong>
               <span>
-                Faltan {fmt.cantidad(f.faltante)} m — necesita {fmt.cantidad(f.necesario)} m, hay {fmt.cantidad(f.disponible)} m
+                {textoFaltante(f)}
               </span>
             </div>
             <button className="btn btn--secundario btn--chico material-falta__btn" type="button"
