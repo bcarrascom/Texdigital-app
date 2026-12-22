@@ -135,6 +135,7 @@
      producción, no como advertencia. */
   .rollo-usado{ display:flex; align-items:center; gap:.8vw;
     background:#14202E; border:1px solid #2A4A66; border-radius:8px; padding:.6vh .9vw; }
+  .rollo-usado + .rollo-usado{ margin-top:.5vh; }
   .rollo-usado-ico{ font-size:2.2vh; flex:none; }
   .rollo-usado-datos{ display:flex; flex-direction:column; min-width:0; flex:1; }
   .rollo-usado-datos .k{ font-size:1.4vh; letter-spacing:.08em; text-transform:uppercase;
@@ -557,19 +558,18 @@ function render(){
         </div>` : "";
     // Rollo de tela a usar — decidido por Python al aprobar la cotización
     // (core.repositorio_inventario.consumir_para_op, prioriza el rollo
-    // con MENOS metros restantes ENTRE LOS QUE ALCANZAN, y nunca reparte
-    // un producto entre dos: cada rollo distinto que se carga en la
-    // impresora pierde otro metro de margen de tensión, así que un
-    // producto siempre sale de UN SOLO rollo — como mucho un elemento en
-    // RollosUsados). Nunca se recalcula acá, solo se muestra lo que ya
-    // quedó grabado en el producto.
+    // con MENOS metros restantes ENTRE LOS QUE ALCANZAN). Un producto sale
+    // de un solo rollo, salvo que ninguno alcanzara solo y el usuario
+    // aceptara repartir sus unidades (pedido de Bruno, 2026-12-22): ahí
+    // RollosUsados trae uno por rollo, con sus "unidades". Nunca se
+    // recalcula acá, solo se muestra lo que ya quedó grabado en el producto.
     //
     // Campo propio, NO una fila más de .caja-detalle/.caja-item (pedido
     // de Bruno, 2026-09-15: "el rollo seleccionado es importante... debe
     // tener su propio campo, no solo otro 'tag' en forma de píldora") —
     // el operario tiene que verlo de un vistazo, no encontrarlo mezclado
     // entre detalles de caja/estructura.
-    const rolloUsado = Array.isArray(p.RollosUsados) ? p.RollosUsados[0] : null;
+    const rollosUsados = Array.isArray(p.RollosUsados) ? p.RollosUsados : [];
     // Impresa afuera (ver core.repositorio_inventario.imprime_afuera): no
     // sale de ningún rollo, y en su lugar se avisa que viene de afuera.
     const rolloHTML = p.ImpresionExterna ? `
@@ -579,15 +579,15 @@ function render(){
             <span class="k">Tela</span>
             <span class="v">Impresión externa</span>
           </div>
-        </div>` : rolloUsado ? `
+        </div>` : rollosUsados.map((r) => `
         <div class="rollo-usado">
           <span class="rollo-usado-ico">🧵</span>
           <div class="rollo-usado-datos">
             <span class="k">Rollo a usar</span>
-            <span class="v num">N° ${rolloUsado.id}</span>
+            <span class="v num">N° ${r.id}${rollosUsados.length > 1 && r.unidades ? ` · ${r.unidades} un.` : ""}</span>
           </div>
-          <span class="n num">${fmt(rolloUsado.metros)} m</span>
-        </div>` : "";
+          <span class="n num">${fmt(r.metros)} m</span>
+        </div>`).join("");
     return `
       <div class="card ${isListo?'listo':''} ${tieneDetalleCaja?'con-caja':''}" data-i="${i}">
         <div class="check">✓</div>
