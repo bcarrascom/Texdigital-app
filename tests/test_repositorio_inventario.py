@@ -763,6 +763,88 @@ class TestConsumirParaOp(_ConRutaTemporalYCatalogo):
         self.assertEqual(repo_inv.obtener_rollo(r["id"])["metros_restantes"], 100.0)  # intacto
 
 
+class TestDividirEntreRollos(_ConRutaTemporalYCatalogo):
+    """Un producto al que ningún rollo le alcanza solo puede repartir sus
+    unidades entre varios, si el usuario lo acepta al aprobar (pedido de
+    Bruno, 2026-12-22). Cada pieza sale entera de un rollo, y cada rollo
+    suma su metro de margen."""
+
+    def test_sin_dividir_sigue_siendo_un_faltante(self):
+        repo_inv.crear_rollo("TelaTest", 55)
+        repo_inv.crear_rollo("TelaTest", 55)
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=9)   # 90 + 1 = 91
+        self.assertEqual(len(repo_inv.calcular_faltantes([p])), 1)
+
+    def test_el_ejemplo_de_bruno_dos_rollos_de_55_y_piezas_de_10(self):
+        # En el primero caben 5 piezas (50 + 1 de margen); sus 4 m que
+        # sobran no se mezclan con el otro. Las 4 restantes van al segundo.
+        a = repo_inv.crear_rollo("TelaTest", 55)
+        b = repo_inv.crear_rollo("TelaTest", 55)
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=9)
+        self.assertEqual(repo_inv.calcular_faltantes([p], dividir=True), [])
+        division = repo_inv.division_propuesta([p])
+        self.assertEqual(len(division), 1)
+        partes = division[0]["partes"]
+        self.assertEqual([pt["unidades"] for pt in partes], [5, 4])
+        self.assertEqual([pt["metros"] for pt in partes], [51.0, 41.0])
+        self.assertEqual({pt["id"] for pt in partes}, {a["id"], b["id"]})
+
+    def test_empieza_por_el_mas_grande_y_termina_en_el_mas_chico_que_alcance(self):
+        chico = repo_inv.crear_rollo("TelaTest", 15)
+        grande = repo_inv.crear_rollo("TelaTest", 22)
+        repo_inv.crear_rollo("TelaTest", 30)          # alcanza para lo que queda, pero sobra más
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=5)   # 51: ninguno solo
+        partes = repo_inv.division_propuesta([p])[0]["partes"]
+        self.assertEqual(partes[0]["unidades"], 2)    # el de 30: 2 piezas (21 m)
+        # Quedan 3 piezas (31 m): ninguno alcanza; el de 22 lleva 2 (21 m), y
+        # la última (11 m) va al más chico que alcanza, el de 15.
+        self.assertEqual([(pt["id"], pt["unidades"]) for pt in partes[1:]],
+                         [(grande["id"], 2), (chico["id"], 1)])
+
+    def test_si_ni_dividiendo_alcanza_es_faltante_y_no_hay_propuesta(self):
+        repo_inv.crear_rollo("TelaTest", 15)
+        repo_inv.crear_rollo("TelaTest", 15)
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=3)   # 1 pieza por rollo
+        self.assertEqual(len(repo_inv.calcular_faltantes([p], dividir=True)), 1)
+        self.assertEqual(repo_inv.division_propuesta([p]), [])
+
+    def test_una_sola_pieza_nunca_se_divide(self):
+        repo_inv.crear_rollo("TelaTest", 6)
+        repo_inv.crear_rollo("TelaTest", 6)
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=1)
+        self.assertEqual(len(repo_inv.calcular_faltantes([p], dividir=True)), 1)
+
+    def test_si_un_rollo_alcanza_solo_no_hay_nada_que_dividir(self):
+        repo_inv.crear_rollo("TelaTest", 100)
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=9)
+        self.assertEqual(repo_inv.division_propuesta([p]), [])
+
+    def test_consumir_dividiendo_descuenta_de_cada_rollo_y_reparte_lo_cobrado(self):
+        a = repo_inv.crear_rollo("TelaTest", 55)
+        b = repo_inv.crear_rollo("TelaTest", 55)
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=9)
+        cobro = {"textil": {k: 91000.0 for k in ("sin_iva", "con_iva", "sin_iva_sin_desc", "con_iva_sin_desc")}}
+        usados = repo_inv.consumir_para_op([p], 4300, "Cliente", cobros=[cobro], dividir=True)[0]
+        self.assertEqual([(u["unidades"], u["metros"]) for u in usados], [(5, 51.0), (4, 41.0)])
+        restantes = {repo_inv.obtener_rollo(a["id"])["metros_restantes"],
+                     repo_inv.obtener_rollo(b["id"])["metros_restantes"]}
+        self.assertEqual(restantes, {4.0, 14.0})
+        cobrados = sorted(repo_inv.obtener_rollo(u["id"])["usos"][-1]["cobrado"]["sin_iva"] for u in usados)
+        # Por los metros de cada rollo (41 y 51 de 92, con los dos márgenes),
+        # y entre los dos suman lo cobrado.
+        self.assertEqual(cobrados, [round(91000 * 41 / 92, 2), round(91000 * 51 / 92, 2)])
+        self.assertAlmostEqual(sum(cobrados), 91000.0, places=1)
+
+    def test_recotizar_devuelve_la_tela_a_los_dos_rollos(self):
+        a = repo_inv.crear_rollo("TelaTest", 55)
+        b = repo_inv.crear_rollo("TelaTest", 55)
+        p = _producto_estandar(ancho=1.5, alto=10.0, cantidad=9)
+        repo_inv.consumir_para_op([p], 4301, "Cliente", dividir=True)
+        repo_inv.revertir_consumo_op(4301)
+        self.assertEqual(repo_inv.obtener_rollo(a["id"])["metros_restantes"], 55.0)
+        self.assertEqual(repo_inv.obtener_rollo(b["id"])["metros_restantes"], 55.0)
+
+
 class TestStockPorTextil(_ConRutaTemporalYCatalogo):
 
     def test_suma_por_textil(self):

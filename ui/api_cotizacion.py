@@ -578,9 +578,11 @@ class ApiCotizacion:
         productos con medidas/cantidad ya cargadas (los vacíos no piden
         tela todavía). No bloquea nada acá: guardar una cotización con
         stock insuficiente sigue permitido, el único bloqueo real es al
-        aprobarla (ver ApiVerCotizacion.aprobar_cotizacion)."""
+        aprobarla (ver ApiVerCotizacion.aprobar_cotizacion). Lo que se cubre
+        repartiendo un producto entre varios rollos no avisa: al aprobar se
+        pregunta."""
         productos_internos = [_producto_a_interno(p) for p in productos if _calculable(p)]
-        return calcular_faltantes(productos_internos)
+        return calcular_faltantes(productos_internos, dividir=True)
 
     # ── Guardado ──────────────────────────────────────────────────────────────
 

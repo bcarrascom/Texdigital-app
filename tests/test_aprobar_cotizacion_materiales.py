@@ -85,6 +85,37 @@ class _ConRutasTemporales(unittest.TestCase):
         self.api = ApiVerCotizacion()
 
 
+class TestAprobarDividiendoEntreRollos(_ConRutasTemporales):
+    """Ningún rollo alcanza solo, pero repartiendo las unidades sí (pedido
+    de Bruno, 2026-12-22): no bloquea, se pregunta, y se aprueba dividido."""
+
+    def setUp(self):
+        super().setUp()
+        self.a = repo_inv.crear_rollo("TelaTest", 55)
+        self.b = repo_inv.crear_rollo("TelaTest", 55)
+        repo_cot.guardar_cotizacion(_cotizacion(4220, alto=10.0, cantidad=9))   # 91 m
+
+    def test_el_chequeo_previo_no_bloquea_y_propone_la_division(self):
+        self.assertEqual(self.api.verificar_materiales(4220), [])
+        division = self.api.division_rollos(4220)
+        self.assertEqual(len(division), 1)
+        self.assertEqual(division[0]["producto"], "Pendón")
+        self.assertEqual([pt["unidades"] for pt in division[0]["partes"]], [5, 4])
+
+    def test_sin_aceptar_la_division_no_aprueba(self):
+        r = self.api.aprobar_cotizacion(4220, "2026-12-22", "2026-12-30")
+        self.assertFalse(r["ok"])
+        self.assertEqual(len(r["faltantes"]), 1)
+        self.assertIsNone(repo_ops.cargar_op(4220))
+
+    def test_aceptandola_aprueba_y_graba_los_dos_rollos(self):
+        r = self.api.aprobar_cotizacion(4220, "2026-12-22", "2026-12-30", None, None, True)
+        self.assertTrue(r["ok"])
+        usados = repo_ops.cargar_op(4220)["productos"][0]["RollosUsados"]
+        self.assertEqual([(u["unidades"], u["metros"]) for u in usados], [(5, 51.0), (4, 41.0)])
+        self.assertEqual(repo_inv.stock_por_textil()["TelaTest"], 18.0)
+
+
 class TestAprobarConStockSuficiente(_ConRutasTemporales):
 
     def test_aprobar_devuelve_ok(self):
