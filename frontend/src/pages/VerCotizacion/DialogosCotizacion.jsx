@@ -41,7 +41,7 @@ export function DialogoMaterialesBloqueado({ abierto, faltantes, onCerrar, onNue
           <div key={f.textil} className="material-falta">
             <div className="material-falta__info">
               <strong>{f.textil}</strong>
-              <span>Faltan {f.faltante} m — necesita {f.necesario} m, hay {f.disponible} m</span>
+              <span>{textoFaltante(f)}</span>
             </div>
             <button className="btn btn--secundario btn--chico material-falta__btn" type="button"
                     onClick={() => onNuevoRollo(f.textil)}>+ Nuevo rollo</button>
@@ -50,6 +50,53 @@ export function DialogoMaterialesBloqueado({ abierto, faltantes, onCerrar, onNue
       </div>
       <div className="dlg__acciones">
         <button className="btn btn--primario btn--chico" type="button" onClick={onCerrar}>Entendido</button>
+      </div>
+    </Dialogo>
+  );
+}
+
+/* "Faltan X m" no se entiende cuando entre todos los rollos hay más de lo
+   que se necesita: el problema es que ninguno alcanza para las piezas. */
+export function textoFaltante(f) {
+  const m = (n) => `${fmt.cantidad(n)} m`;
+  return f.disponible >= f.necesario
+    ? `Necesita ${m(f.necesario)}; hay ${m(f.disponible)}, pero ningún rollo alcanza para estas piezas`
+    : `Faltan ${m(f.faltante)} — necesita ${m(f.necesario)}, hay ${m(f.disponible)}`;
+}
+
+/* Ningún rollo alcanza solo para un producto, pero repartiendo sus unidades
+   entre varios sí (pedido de Bruno, 2026-12-22): se muestra cómo quedaría y
+   se pregunta. Cada pieza sale entera de un rollo. */
+export function DialogoDividirRollos({ abierto, division, onCerrar, onAceptar }) {
+  return (
+    <Dialogo abierto={abierto} onCerrar={onCerrar} onConfirmar={() => { onCerrar(); onAceptar(); }}
+             className="dlg-dividir-rollos">
+      <h2 className="dlg__titulo">¿Dividir entre varios rollos?</h2>
+      <p className="dlg__texto">
+        Ningún rollo alcanza solo. Si sigues, las unidades se reparten así, sin partir ninguna pieza:
+      </p>
+      <div className="dividir-rollos">
+        {division.map((d) => (
+          <div key={d.indice} className="dividir-rollos__producto">
+            <div className="dividir-rollos__nombre">
+              <strong>{d.indice + 1}. {d.producto || d.textil}</strong>
+              <span>{[d.tema, `${fmt.plural(d.unidades, "unidad", "unidades")} de ${d.textil}`].filter(Boolean).join(" · ")}</span>
+            </div>
+            {d.partes.map((pt) => (
+              <div key={pt.id} className="dividir-rollos__parte">
+                <span>Rollo N° {pt.id}</span>
+                <span className="dividir-rollos__num">
+                  {fmt.plural(pt.unidades, "unidad", "unidades")} · {fmt.cantidad(pt.metros)} m
+                </span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="dlg__acciones">
+        <button className="btn btn--fantasma btn--chico" type="button" onClick={onCerrar}>Cancelar</button>
+        <button className="btn btn--primario btn--chico" type="button" data-autofoco
+                onClick={() => { onCerrar(); onAceptar(); }}>Dividir y seguir</button>
       </div>
     </Dialogo>
   );
@@ -64,16 +111,16 @@ export function DialogoMaterialesBloqueado({ abierto, faltantes, onCerrar, onNue
    asociados a los productos: se piden acá, porque recién ahora se sabe que
    la cotización se va a convertir en OP. Dejar un monto vacío es válido:
    ese material simplemente no se descuenta. */
-export function DialogoAprobar({ abierto, cot, manuales, onCerrar, onEditar, onAprobada }) {
+export function DialogoAprobar({ abierto, cot, manuales, dividir, onCerrar, onEditar, onAprobada }) {
   return (
     <Dialogo abierto={abierto} onCerrar={onCerrar}>
       {/* Montado solo mientras está abierto: cada apertura arranca de cero. */}
-      <FormularioAprobar cot={cot} manuales={manuales} onCerrar={onCerrar} onEditar={onEditar} onAprobada={onAprobada} />
+      <FormularioAprobar cot={cot} manuales={manuales} dividir={dividir} onCerrar={onCerrar} onEditar={onEditar} onAprobada={onAprobada} />
     </Dialogo>
   );
 }
 
-function FormularioAprobar({ cot, manuales, onCerrar, onEditar, onAprobada }) {
+function FormularioAprobar({ cot, manuales, dividir, onCerrar, onEditar, onAprobada }) {
   const { contexto } = useApp();
   const avisar = useAvisos();
   // A quién va el correo de la OP nueva (Bruno, 2026-11-11/13): se ve antes
@@ -95,7 +142,7 @@ function FormularioAprobar({ cot, manuales, onCerrar, onEditar, onAprobada }) {
       Object.entries(consumos).map(([id, v]) => [id, fmt.aNumero(v)]).filter(([, v]) => v > 0),
     );
     setEnviando(true);
-    const r = (await api.aprobar_cotizacion(cot.numero, ingreso, entrega, consumosManuales, avisoOp.para)) || {};
+    const r = (await api.aprobar_cotizacion(cot.numero, ingreso, entrega, consumosManuales, avisoOp.para, !!dividir)) || {};
     setEnviando(false);
     if (r.ok) {
       // El correo va a la bandeja: cuando sale, la animación y su aviso
@@ -132,7 +179,7 @@ function FormularioAprobar({ cot, manuales, onCerrar, onEditar, onAprobada }) {
           <div className="dlg-faltantes__titulo">No se puede aprobar: faltan materiales</div>
           {faltantes.map((f) => (
             <p key={f.textil} className="dlg-faltantes__item">
-              {f.textil} — faltan {f.faltante} m (necesita {f.necesario} m, hay {f.disponible} m)
+              {f.textil} — {textoFaltante(f)}
             </p>
           ))}
         </div>

@@ -20,7 +20,7 @@ from core.repositorio_cotizaciones import (
 from core import lista_precios
 from core.precios import costo_producto, explicar_descuento, manual_valido, ml_o_area_facturable_por_producto
 from core.presentar_cotizacion import generar_html
-from core.repositorio_inventario import calcular_faltantes, consumir_para_op
+from core.repositorio_inventario import calcular_faltantes, consumir_para_op, division_propuesta
 from core.repositorio_materiales import (
     materiales_para_producto, claves_consumo,
     consumir_para_op as consumir_materiales_para_op,
@@ -278,15 +278,34 @@ class ApiVerCotizacion:
         toque (mismo espíritu que el aviso de nueva-cotizacion.html), en
         vez de dejar que el usuario elija fechas y recién ahí enterarse.
         Mismo cálculo que usa aprobar_cotizacion() para el bloqueo real —
-        ver _faltantes_de()."""
-        return self._faltantes_de(numero)
+        ver _faltantes_de(). Lo que se arregla repartiendo un producto entre
+        varios rollos no bloquea: eso lo pregunta division_rollos."""
+        return self._faltantes_de(numero, dividir=True)
 
-    def _faltantes_de(self, numero) -> list[dict]:
+    def division_rollos(self, numero) -> list[dict]:
+        """Los productos que solo se pueden aprobar repartiendo sus unidades
+        entre varios rollos (ver core.repositorio_inventario.division_propuesta),
+        con el nombre de cada uno para mostrarlo. La pantalla le pregunta al
+        usuario antes de abrir el diálogo de fechas (pedido de Bruno,
+        2026-12-22); si acepta, aprueba con dividir=True."""
+        datos = cargar_cotizacion(int(numero))
+        if datos is None:
+            return []
+        productos_json = datos.get("productos", [])
+        productos_internos = [producto_desde_json(p) for p in productos_json]
+        division = division_propuesta(productos_internos)
+        for d in division:
+            p = productos_json[d["indice"]]
+            d["producto"] = p.get("producto") or ("Backlight" if "Caja" in p else "")
+            d["tema"] = p.get("Tema", "")
+        return division
+
+    def _faltantes_de(self, numero, dividir: bool = False) -> list[dict]:
         datos = cargar_cotizacion(int(numero))
         if datos is None:
             return []
         productos_internos = [producto_desde_json(p) for p in datos.get("productos", [])]
-        return calcular_faltantes(productos_internos)
+        return calcular_faltantes(productos_internos, dividir)
 
     def materiales_manuales_pendientes(self, numero) -> list[dict]:
         """Materiales tipo_consumo="manual" (ver core.repositorio_materiales)
@@ -321,6 +340,7 @@ class ApiVerCotizacion:
 
     def aprobar_cotizacion(
         self, numero, ingreso, entrega, consumos_manuales: dict | None = None, aviso_para=None,
+        dividir: bool = False,
     ) -> dict:
         """Único punto real de "aprobación" del sistema (no existe un
         estado de OP pendiente-de-aprobar aparte, ver ui/dialogo_aprobar.py)
@@ -353,8 +373,11 @@ class ApiVerCotizacion:
         diálogo Aprobar (que muestra la lista de "Reciben las OPs"). Vacío o
         con los correos automáticos de OPs apagados, no sale. El correo va a
         la bandeja (core/bandeja.py): si no se pudo armar, la OP igual queda
-        aprobada y la respuesta trae {"aviso": {"ok": False, "error"}}."""
-        r = self._aprobar(numero, ingreso, entrega, consumos_manuales)
+        aprobada y la respuesta trae {"aviso": {"ok": False, "error"}}.
+
+        `dividir`: el usuario aceptó repartir entre varios rollos los
+        productos que no caben en uno solo (ver division_rollos)."""
+        r = self._aprobar(numero, ingreso, entrega, consumos_manuales, bool(dividir))
         if r.get("ok") and aviso_para and correos.automatico_activo("ops"):
             try:
                 r["aviso"] = ApiCorreos().avisar_op_nueva(numero, aviso_para)
@@ -362,13 +385,14 @@ class ApiVerCotizacion:
                 r["aviso"] = {"ok": False, "error": f"No se pudo preparar el correo de la OP: {e}"}
         return r
 
-    def _aprobar(self, numero, ingreso, entrega, consumos_manuales: dict | None = None) -> dict:
+    def _aprobar(self, numero, ingreso, entrega, consumos_manuales: dict | None = None,
+                 dividir: bool = False) -> dict:
         with self._lock_aprobar:
             datos = cargar_cotizacion(int(numero))
             if datos is None:
                 return {"ok": False, "faltantes": []}
 
-            faltantes = self._faltantes_de(numero)
+            faltantes = self._faltantes_de(numero, dividir)
             if faltantes:
                 return {"ok": False, "faltantes": faltantes}
 
@@ -377,7 +401,8 @@ class ApiVerCotizacion:
             # Lo que cobró la cotización, producto por producto: cada consumo
             # lo guarda para el reporte mensual (ver core.lista_precios).
             cobros = lista_precios.cobros_por_producto(datos)
-            asignaciones = consumir_para_op(productos_internos, int(numero), datos.get("Empresa", ""), cobros)
+            asignaciones = consumir_para_op(productos_internos, int(numero), datos.get("Empresa", ""), cobros,
+                                            dividir=dividir)
             # Se graba en el producto ANTES de crear la OP (promover_a_op copia
             # `datos` tal cual) — así el panel de producción (display_op.html)
             # sabe de qué rollo(s) sacar la tela de cada producto sin tener que

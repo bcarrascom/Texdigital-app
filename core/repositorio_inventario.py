@@ -948,7 +948,8 @@ def avisos_stock(rollos: list[dict] | None = None, minimo: float | None = None) 
     return avisos
 
 
-def _asignar_rollos_por_producto(productos_internos: list[dict], rollos: list[dict]) -> list[dict]:
+def _asignar_rollos_por_producto(productos_internos: list[dict], rollos: list[dict],
+                                 dividir: bool = False) -> list[dict]:
     """Para cada producto interno, UN SOLO rollo activo del textil que le
     corresponde — el de MENOS metros restantes ENTRE LOS QUE ALCANZAN a
     cubrirlo por sí solos (no simplemente el más chico de todos) — o
@@ -973,9 +974,16 @@ def _asignar_rollos_por_producto(productos_internos: list[dict], rollos: list[di
     importa: el primero de la lista tiene prioridad sobre el segundo si
     compiten por el mismo rollo.
 
+    Con `dividir` (pedido de Bruno, 2026-12-22), un producto al que ningún
+    rollo le alcanza solo reparte sus UNIDADES entre varios rollos (ver
+    _dividir_en_rollos): cada pieza sale entera de un rollo, nunca de dos.
+    Solo pasa si el usuario lo aceptó al aprobar (ver
+    ApiVerCotizacion.division_rollos).
+
     Devuelve, en el MISMO ORDEN que `productos_internos`, un dict
-    {"textil", "necesario", "rollo"} por producto ("rollo" es el dict de
-    la copia local, o None) — compartida por calcular_faltantes (¿alcanza
+    {"textil", "necesario", "rollo", "partes"} por producto ("rollo" es el
+    dict de la copia local si salió de uno solo, o None; "partes" es
+    [{"rollo", "unidades", "metros"}], una por rollo, vacía si no alcanzó) — compartida por calcular_faltantes (¿alcanza
     todo?) y consumir_para_op (la asignación real), para que las dos vean
     EXACTAMENTE la misma disponibilidad y nunca queden desincronizadas."""
     copia = {r["id"]: dict(r) for r in rollos}
@@ -983,22 +991,88 @@ def _asignar_rollos_por_producto(productos_internos: list[dict], rollos: list[di
     for producto in productos_internos:
         textil, necesario = _metros_de_rollo(producto)
         if not textil or necesario <= 0:
-            resultado.append({"textil": textil, "necesario": necesario, "rollo": None})
+            resultado.append({"textil": textil, "necesario": necesario, "rollo": None, "partes": []})
             continue
 
         candidatos = sorted(
-            (r for r in copia.values() if r.get("nombre_textil") == textil
-             and r.get("estado", "activo") == "activo" and r.get("metros_restantes", 0.0) >= necesario),
+            (r for r in _rollos_del_textil(copia, textil) if r.get("metros_restantes", 0.0) >= necesario),
             key=lambda r: r.get("metros_restantes", 0.0),
         )
-        if not candidatos:
-            resultado.append({"textil": textil, "necesario": necesario, "rollo": None})
+        if candidatos:
+            elegido = candidatos[0]
+            elegido["metros_restantes"] = round(elegido["metros_restantes"] - necesario, 3)
+            resultado.append({"textil": textil, "necesario": necesario, "rollo": elegido,
+                              "partes": [{"rollo": elegido, "unidades": _unidades(producto), "metros": necesario}]})
             continue
 
-        elegido = candidatos[0]
-        elegido["metros_restantes"] = round(elegido["metros_restantes"] - necesario, 3)
-        resultado.append({"textil": textil, "necesario": necesario, "rollo": elegido})
+        partes = _dividir_en_rollos(producto, _rollos_del_textil(copia, textil)) if dividir else None
+        if not partes:
+            resultado.append({"textil": textil, "necesario": necesario, "rollo": None, "partes": []})
+            continue
+        for parte in partes:
+            parte["rollo"]["metros_restantes"] = round(parte["rollo"]["metros_restantes"] - parte["metros"], 3)
+        resultado.append({"textil": textil, "necesario": sum(pt["metros"] for pt in partes),
+                          "rollo": None, "partes": partes})
     return resultado
+
+
+def _rollos_del_textil(rollos: dict, textil: str) -> list[dict]:
+    return [r for r in rollos.values() if r.get("nombre_textil") == textil
+            and r.get("estado", "activo") == "activo" and r.get("metros_restantes", 0.0) > 0]
+
+
+def _unidades(producto_interno: dict) -> int:
+    try:
+        return int(producto_interno.get("cantidad") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _metros_para(producto_interno: dict, unidades: int) -> float:
+    """Los metros de rollo (con su margen) de `unidades` piezas de este
+    producto, con la misma cuenta que el producto entero."""
+    return _metros_de_rollo({**producto_interno, "cantidad": unidades})[1]
+
+
+def _dividir_en_rollos(producto_interno: dict, rollos: list[dict]) -> list[dict] | None:
+    """Reparte las unidades de un producto que no cabe en ningún rollo solo
+    (pedido de Bruno, 2026-12-22). Una pieza nunca se reparte: si a un rollo
+    le quedan 5 m y cada pieza gasta 10, esos 5 m no se usan.
+
+    Empieza por el rollo con más metros y le pone todas las piezas que caben;
+    lo que queda va al más chico que alcance solo, o si ninguno alcanza, al
+    siguiente más grande, y así. Cada rollo suma su propio margen de tensión
+    (MARGEN_TENSION_ML), porque cada uno se carga en la impresora.
+
+    Devuelve [{"rollo", "unidades", "metros"}] (sin tocar los rollos), o None
+    si ni así alcanza (o el producto es de una sola pieza)."""
+    quedan = _unidades(producto_interno)
+    if quedan < 2:
+        return None
+    libres = sorted(rollos, key=lambda r: r.get("metros_restantes", 0.0), reverse=True)
+    partes = []
+    while quedan > 0 and libres:
+        resto = _metros_para(producto_interno, quedan)
+        alcanzan = [r for r in libres if r.get("metros_restantes", 0.0) >= resto]
+        if alcanzan:
+            elegido = min(alcanzan, key=lambda r: r.get("metros_restantes", 0.0))
+            partes.append({"rollo": elegido, "unidades": quedan, "metros": resto})
+            return partes
+        grande = libres.pop(0)
+        hay = grande.get("metros_restantes", 0.0)
+        # Cuántas piezas caben en este rollo (los metros crecen con las piezas).
+        bajo, alto = 0, quedan - 1
+        while bajo < alto:
+            medio = (bajo + alto + 1) // 2
+            if _metros_para(producto_interno, medio) <= hay:
+                bajo = medio
+            else:
+                alto = medio - 1
+        if bajo == 0:
+            return None   # ni una pieza cabe en el más grande que queda
+        partes.append({"rollo": grande, "unidades": bajo, "metros": _metros_para(producto_interno, bajo)})
+        quedan -= bajo
+    return None
 
 
 def rollo_para_producto(producto_interno: dict, rollos: list[dict]) -> dict | None:
@@ -1011,7 +1085,7 @@ def rollo_para_producto(producto_interno: dict, rollos: list[dict]) -> dict | No
     return _asignar_rollos_por_producto([producto_interno], rollos)[0]["rollo"]
 
 
-def calcular_faltantes(productos_internos: list[dict]) -> list[dict]:
+def calcular_faltantes(productos_internos: list[dict], dividir: bool = False) -> list[dict]:
     """Textiles que NO alcanzan para cubrir `productos_internos`: lista de
     {textil, necesario, disponible, faltante} (metros lineales, 2
     decimales) — vacía si hay stock suficiente de todos. Usado tanto para
@@ -1028,6 +1102,9 @@ def calcular_faltantes(productos_internos: list[dict]) -> list[dict]:
     que antes); `faltante` es la parte de ese total que corresponde a
     productos que se quedaron sin ningún rollo que los cubra solos.
 
+    Con `dividir`, un producto puede repartir sus unidades entre varios
+    rollos (ver _dividir_en_rollos): solo falta lo que ni así se cubre.
+
     Con Inventario apagado (ver _inventario_habilitado) da siempre []: sin
     esto, aprobar CUALQUIER cotización quedaría bloqueado por "falta de
     stock" apenas se desactivara el módulo."""
@@ -1036,13 +1113,13 @@ def calcular_faltantes(productos_internos: list[dict]) -> list[dict]:
     from core.catalogo import refrescar
     refrescar()
     rollos = listar_rollos()
-    asignaciones = _asignar_rollos_por_producto(productos_internos, rollos)
+    asignaciones = _asignar_rollos_por_producto(productos_internos, rollos, dividir)
     necesarios = metros_necesarios(productos_internos)
     disponible = stock_por_textil()
 
     faltante_por_textil: dict[str, float] = {}
     for asign in asignaciones:
-        if asign["textil"] and asign["necesario"] > 0 and asign["rollo"] is None:
+        if asign["textil"] and asign["necesario"] > 0 and not asign["partes"]:
             faltante_por_textil[asign["textil"]] = faltante_por_textil.get(asign["textil"], 0.0) + asign["necesario"]
 
     faltantes = []
@@ -1056,8 +1133,37 @@ def calcular_faltantes(productos_internos: list[dict]) -> list[dict]:
     return faltantes
 
 
+def _escalar_variantes(montos: dict | None, factor: float) -> dict | None:
+    """Un monto en sus cuatro formas (ver core.lista_precios), por `factor`."""
+    if montos is None:
+        return None
+    return {k: round(v * factor, 2) for k, v in montos.items()}
+
+
+def division_propuesta(productos_internos: list[dict]) -> list[dict]:
+    """Los productos que, para aprobar, tendrían que repartir sus unidades
+    entre varios rollos (ver _dividir_en_rollos), con cómo quedaría cada uno:
+    [{"indice", "textil", "unidades", "partes": [{"id", "unidades",
+    "metros"}]}]. Vacía si no hace falta dividir nada, o si ni dividiendo
+    alcanza (eso lo dice calcular_faltantes con dividir=True)."""
+    if not _inventario_habilitado():
+        return []
+    from core.catalogo import refrescar
+    refrescar()
+    rollos = listar_rollos()
+    asignaciones = _asignar_rollos_por_producto(productos_internos, rollos, dividir=True)
+    if any(a["textil"] and a["necesario"] > 0 and not a["partes"] for a in asignaciones):
+        return []
+    return [
+        {"indice": i, "textil": a["textil"], "unidades": sum(pt["unidades"] for pt in a["partes"]),
+         "partes": [{"id": pt["rollo"]["id"], "unidades": pt["unidades"], "metros": round(pt["metros"], 2)}
+                    for pt in a["partes"]]}
+        for i, a in enumerate(asignaciones) if len(a["partes"]) > 1
+    ]
+
+
 def consumir_para_op(productos_internos: list[dict], numero_op, referencia: str = "",
-                     cobros: list[dict] | None = None) -> list[list[dict]]:
+                     cobros: list[dict] | None = None, dividir: bool = False) -> list[list[dict]]:
     """Descuenta de los rollos el material que gasta `productos_internos`
     — se llama SOLO al aprobar una cotización (ui/dialogo_aprobar.py),
     nunca antes: es el único momento en que el material se da por gastado
@@ -1088,8 +1194,10 @@ def consumir_para_op(productos_internos: list[dict], numero_op, referencia: str 
     rollo/metraje, no un total agregado de toda la OP.
 
     Devuelve, en el MISMO ORDEN que `productos_internos`, qué rollo le
-    tocó a cada producto: [[{"id", "metros"}], ...] — como máximo UN
-    elemento por producto (lista vacía si ningún rollo alcanzó solo). Esto
+    tocó a cada producto: [[{"id", "metros"}], ...] — un elemento por
+    producto (lista vacía si ningún rollo alcanzó solo). Con `dividir`
+    (el usuario lo aceptó al aprobar, ver division_propuesta), un producto
+    repartido trae uno por rollo, con sus "unidades". Esto
     es lo que ui/api_ver_cotizacion.py graba en producto["RollosUsados"]
     de la OP — la asignación se decide UNA vez, acá, no se recalcula
     después.
@@ -1113,7 +1221,7 @@ def consumir_para_op(productos_internos: list[dict], numero_op, referencia: str 
         return [[] for _ in productos_internos]
     from core.lista_precios import sumar_variantes
     rollos = listar_rollos()
-    asignaciones = _asignar_rollos_por_producto(productos_internos, rollos)
+    asignaciones = _asignar_rollos_por_producto(productos_internos, rollos, dividir)
     descripcion = f"OP {numero_op}" + (f" · {referencia}" if referencia else "")
 
     por_id = {r["id"]: r for r in rollos}
@@ -1128,24 +1236,35 @@ def consumir_para_op(productos_internos: list[dict], numero_op, referencia: str 
 
     cobros = cobros or [None] * len(productos_internos)
     for producto, asign, cobro in zip(productos_internos, asignaciones, cobros):
-        rollo_elegido = asign["rollo"]
-        if rollo_elegido is None:
+        partes = asign["partes"]
+        if not partes:
             asignacion_por_producto.append([])
             continue
 
-        necesario = asign["necesario"]
-        asignacion_por_producto.append([{"id": rollo_elegido["id"], "metros": round(necesario, 3)}])
+        dividido = len(partes) > 1
+        usados = []
+        for parte in partes:
+            id_rollo, metros = parte["rollo"]["id"], parte["metros"]
+            usado = {"id": id_rollo, "metros": round(metros, 3)}
+            if dividido:
+                usado["unidades"] = parte["unidades"]
+            usados.append(usado)
 
-        acumulado = consumo_por_rollo.setdefault(rollo_elegido["id"], {"metros": 0.0, "temas": [], "obss": [], "cobrado": None})
-        acumulado["metros"] += necesario
-        if cobro is not None:
-            acumulado["cobrado"] = sumar_variantes(acumulado["cobrado"], cobro.get("textil"))
-        tema = (producto.get("tema") or "").strip()
-        obs = (producto.get("obs") or "").strip()
-        if tema and tema not in acumulado["temas"]:
-            acumulado["temas"].append(tema)
-        if obs and obs not in acumulado["obss"]:
-            acumulado["obss"].append(obs)
+            acumulado = consumo_por_rollo.setdefault(id_rollo, {"metros": 0.0, "temas": [], "obss": [], "cobrado": None})
+            acumulado["metros"] += metros
+            if cobro is not None and cobro.get("textil") is not None:
+                # Un producto repartido reparte también lo que cobró, por metros.
+                parte_cobro = cobro.get("textil")
+                if dividido:
+                    parte_cobro = _escalar_variantes(parte_cobro, metros / asign["necesario"])
+                acumulado["cobrado"] = sumar_variantes(acumulado["cobrado"], parte_cobro)
+            tema = (producto.get("tema") or "").strip()
+            obs = (producto.get("obs") or "").strip()
+            if tema and tema not in acumulado["temas"]:
+                acumulado["temas"].append(tema)
+            if obs and obs not in acumulado["obss"]:
+                acumulado["obss"].append(obs)
+        asignacion_por_producto.append(usados)
 
     tocados: dict[str, dict] = {}
     for id_rollo, datos in consumo_por_rollo.items():

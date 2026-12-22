@@ -175,6 +175,22 @@
   .material-falta__info span { font-size: var(--t-xs); color: var(--c-texto-suave); }
   .material-falta__btn { flex: 0 0 auto; }
 
+  /* ── Dividir un producto entre varios rollos ─────────────────────────── */
+  .dlg-dividir-rollos { max-width: min(92vw, 34rem); }
+  .dividir-rollos { display: grid; gap: var(--e-2); margin-top: var(--e-4); max-height: 20rem; overflow: auto; }
+  .dividir-rollos__producto {
+    display: grid; gap: var(--e-1);
+    padding: var(--e-3); border: 1.5px solid var(--c-borde); border-radius: var(--r-md);
+  }
+  .dividir-rollos__nombre { display: grid; gap: .15rem; margin-bottom: var(--e-1); }
+  .dividir-rollos__nombre strong { font-size: var(--t-sm); }
+  .dividir-rollos__nombre span { font-size: var(--t-xs); color: var(--c-texto-suave); }
+  .dividir-rollos__parte {
+    display: flex; justify-content: space-between; gap: var(--e-3);
+    font-size: var(--t-sm);
+  }
+  .dividir-rollos__num { font-family: var(--f-mono); white-space: nowrap; }
+
   /* ── Cambiaron precios (ver CambiosPrecios.jsx) ─────────────────────────
      Un aviso chico arriba de la hoja: la cotización se sigue viendo con SUS
      precios, esto solo ofrece revisar. */

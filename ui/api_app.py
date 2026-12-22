@@ -282,8 +282,13 @@ class ApiApp:
     def verificar_materiales_cotizacion(self, numero) -> list[dict]:
         return self._ver_cotizacion.verificar_materiales(numero)
 
-    def aprobar_cotizacion(self, numero, ingreso, entrega, consumos_manuales: dict | None = None, aviso_para=None) -> dict:
-        return self._ver_cotizacion.aprobar_cotizacion(numero, ingreso, entrega, consumos_manuales, aviso_para)
+    def division_rollos_cotizacion(self, numero) -> list[dict]:
+        return self._ver_cotizacion.division_rollos(numero)
+
+    def aprobar_cotizacion(self, numero, ingreso, entrega, consumos_manuales: dict | None = None, aviso_para=None,
+                           dividir: bool = False) -> dict:
+        return self._ver_cotizacion.aprobar_cotizacion(numero, ingreso, entrega, consumos_manuales, aviso_para,
+                                                       dividir)
 
     def materiales_manuales_pendientes(self, numero) -> list[dict]:
         return self._ver_cotizacion.materiales_manuales_pendientes(numero)
